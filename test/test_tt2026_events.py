@@ -10,6 +10,22 @@ from unittest.mock import patch
 from data_processing import tt2026_events
 
 class TitledTuesdayEventsTests(unittest.TestCase):
+    def test_group_game_player_objects_and_cached_stringified_objects_normalize(self):
+        raw={"url":"https://www.chess.com/live/game/7001",
+            "white":{"username":"WhiteName","@id":"https://api.chess.com/pub/player/WhiteName"},
+            "black":{"username":"BlackName","@id":"https://api.chess.com/pub/player/BlackName"},
+            "time_control":"300+0","time_class":"blitz","rules":"chess",
+            "pgn":"discard","fen":"discard"}
+        clean=tt2026_events._sanitize_game(raw)
+        self.assertEqual(clean["white_username"],"whitename")
+        self.assertEqual(clean["black_username"],"blackname")
+        legacy=dict(clean)
+        legacy["white_username"]="{'rating': 2500, 'username': 'WhiteName'}"
+        legacy["black_username"]="{'rating': 2400, 'username': 'BlackName'}"
+        normalized=tt2026_events._sanitize_game(legacy)
+        self.assertEqual(normalized["white_username"],"whitename")
+        self.assertEqual(normalized["black_username"],"blackname")
+
     def test_round_groups_are_walked_deduplicated_and_cached_without_pgn(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); catalog=root/"events.csv"; dbpath=root/"tt.sqlite"

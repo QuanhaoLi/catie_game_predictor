@@ -1,5 +1,6 @@
 """Fetch and freeze 2026 Titled Tuesday event, round, group, and game metadata."""
 import csv
+import ast
 import json
 import re
 import sqlite3
@@ -33,8 +34,16 @@ def load_catalog(path,seen_event_ids=(),review_event_ids=(),excluded_event_ids=(
     return events
 
 def _username(url_or_name):
+    if isinstance(url_or_name,dict):
+        url_or_name=url_or_name.get("username") or url_or_name.get("@id") or url_or_name.get("url") or ""
     text=str(url_or_name or "").strip()
     if not text: return ""
+    if text.startswith("{") and text.endswith("}"):
+        try:
+            value=ast.literal_eval(text)
+            if isinstance(value,dict): return _username(value)
+        except (ValueError,SyntaxError):
+            pass
     parsed=urlsplit(text)
     if parsed.scheme or parsed.netloc:
         parts=[x for x in parsed.path.split("/") if x]
@@ -63,7 +72,9 @@ def _cache_json(path,fetch,progress,sanitize):
     path=Path(path)
     if path.exists():
         progress["cached_responses"]+=1
-        return json.loads(path.read_text())
+        value=sanitize(json.loads(path.read_text()))
+        collect.atomic(path,json.dumps(value,ensure_ascii=False,separators=(",",":")).encode())
+        return value
     before_requests=collect.API_REQUESTS; before_successful=collect.API_SUCCESSFUL
     try:
         value=sanitize(fetch())
@@ -83,11 +94,17 @@ def _cache_json(path,fetch,progress,sanitize):
     return value
 
 def _sanitize_game(game):
-    gid_match=re.search(r"/(?:game/live|live/game)/(\d+)/?$",urlsplit(str(game.get("url",""))).path)
-    if not gid_match: return None
-    white=_username(game.get("white")); black=_username(game.get("black"))
+    if game.get("game_id"):
+        game_id=int(game["game_id"]); game_url=game.get("game_url") or game.get("url")
+    else:
+        game_url=game.get("url")
+        gid_match=re.search(r"/(?:game/live|live/game)/(\d+)/?$",urlsplit(str(game_url or "")).path)
+        if not gid_match: return None
+        game_id=int(gid_match.group(1))
+    white=_username(game.get("white") or game.get("white_username"))
+    black=_username(game.get("black") or game.get("black_username"))
     if not white or not black: return None
-    return {"game_id":int(gid_match.group(1)),"game_url":game.get("url"),
+    return {"game_id":game_id,"game_url":game_url,
         "white_username":white,"black_username":black,
         "time_control":game.get("time_control"),"time_class":game.get("time_class"),
         "rules":game.get("rules"),"tournament_url":game.get("tournament"),
@@ -227,6 +244,9 @@ def collect_catalog(catalog_path,raw_root,db_path,cutoff_date="2026-12-20",expec
                 if status in ("test","seen"): status="review"
             rounds=profile.get("rounds") or []
             if not isinstance(rounds,list): raise ValueError("tournament rounds must be a list")
+            # Rebuild game-derived names on resume; older cache versions may
+            # have stringified player objects instead of extracting username.
+            with db: db.execute("DELETE FROM tt_players WHERE event_id=? AND source='game'",(eid,))
             progress["total_rounds"]+=len(rounds)
             event_players=set()
             for row in profile.get("players",[]) or []:
