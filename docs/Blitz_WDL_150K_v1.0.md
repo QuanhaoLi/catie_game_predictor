@@ -122,14 +122,14 @@ python -m test.smoke > logs/smoke.log 2>&1
 4. 参赛账号统一小写并去除空格。按 `SHA256("42|" + username)` 排序，取前 500 个候选。通过资料接口取得稳定的 `player_id` 再去重。记录无法解析和改名账号。若需要 500 个独立可解析账号，沿固定排序顺延补足，不能按是否活跃、胜率或是否出现在 2026 年 TT 中挑人。
 5. 若候选池不足，先追加更多 2024 公开赛事。仍不足时，可将这些账号在 2024 年遇到的对手去重后单独形成第二个候选池，用相同方法抽取。保留 `source=opponent_2024` 并报告占比。不要无限递归。
 
-下列是首轮来源清单示例。页面登记人数不能直接当作实际参赛名单；`expected` 必须与核验后的完整参赛用户名数一致。若与登记数不同，在 `inputs/roster_differences.csv` 记录两种数量、核验来源和差异原因，不能静默改数。
+下列是首轮来源清单。`registered` 保留赛事页登记人数；它不能直接当作实际参赛名单。`expected` 必须与核验后的完整参赛用户名数一致。若两者不同，在 `inputs/roster_differences.csv` 记录两种数量、核验来源和差异原因，不能静默改数。
 
 ```csv
-slug,source,expected
-early-titled-tuesday-blitz-december-17-2024-5287647,TT,783
-arena-kings-3826681,ArenaKings,1487
-50-blitz-3898581,Open5,1746
-30-blitz-3907989,Open3,1033
+slug,source,expected,registered
+early-titled-tuesday-blitz-december-17-2024-5287647,TT,767,783
+arena-kings-3826681,ArenaKings,1425,1487
+50-blitz-3898581,Open5,1746,1746
+30-blitz-3907989,Open3,1033,1033
 ```
 
 `slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 使用可识别的 User-Agent。项目负责人选择不提供联系人邮箱，因此本次使用 `BlitzWDL/1.0`；若以后有公共项目联系方式，可通过 `CHESS_CONTACT` 附加。不可把访问令牌或账号密码放进该值。

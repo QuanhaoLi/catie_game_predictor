@@ -1,4 +1,4 @@
-"""sources.csv columns: slug,source,expected. Optional fallback: lists/<slug>.csv."""
+"""sources.csv columns: slug,source,expected[,registered]. Optional fallback: lists/<slug>.csv."""
 import csv,json,re,sys
 from pathlib import Path
 from urllib.parse import urlsplit
