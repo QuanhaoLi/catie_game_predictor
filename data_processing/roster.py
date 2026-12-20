@@ -54,6 +54,11 @@ def build(src,folder,out):
                 names = complete_roster(json.loads(cache.read_text()),folder,slug)
             if len(names)!=int(ev["expected"]):
                 raise ValueError(("check roster",slug,len(names),ev["expected"]))
+            if not alt.exists():
+                with alt.open("x",newline="",encoding="utf-8") as ff:
+                    w = csv.writer(ff)
+                    w.writerow(["username"])
+                    w.writerows([u] for u in sorted(names))
             for name in names:
                 people.setdefault(name,set()).add(ev["source"])
     if not people:

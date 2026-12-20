@@ -122,7 +122,7 @@ python -m test.smoke > logs/smoke.log 2>&1
 4. 参赛账号统一小写并去除空格。按 `SHA256("42|" + username)` 排序，取前 500 个候选。通过资料接口取得稳定的 `player_id` 再去重。记录无法解析和改名账号。若需要 500 个独立可解析账号，沿固定排序顺延补足，不能按是否活跃、胜率或是否出现在 2026 年 TT 中挑人。
 5. 若候选池不足，先追加更多 2024 公开赛事。仍不足时，可将这些账号在 2024 年遇到的对手去重后单独形成第二个候选池，用相同方法抽取。保留 `source=opponent_2024` 并报告占比。不要无限递归。
 
-把下列内容保存为 `inputs/sources.csv`。人数是公开赛事页面的登记数，不能直接当作实际完赛人数。
+下列是首轮来源清单示例。页面登记人数不能直接当作实际参赛名单；`expected` 必须与核验后的完整参赛用户名数一致。若与登记数不同，在 `inputs/roster_differences.csv` 记录两种数量、核验来源和差异原因，不能静默改数。
 
 ```csv
 slug,source,expected
@@ -134,7 +134,7 @@ arena-kings-3826681,ArenaKings,1487
 
 `slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 使用可识别的 User-Agent。项目负责人选择不提供联系人邮箱，因此本次使用 `BlitzWDL/1.0`；若以后有公共项目联系方式，可通过 `CHESS_CONTACT` 附加。不可把访问令牌或账号密码放进该值。
 
-`roster.py` 会先读赛事端点，再按端点返回的 `rounds` URL 串行读取每轮参赛者并去重。只有全轮次并集与核验后的 `expected` 一致，才会生成候选名单；每轮原始响应缓存在 `inputs/lists/<slug>_rounds/`。如果总数仍不符，停止并按下方说明改用可核验的完整排名文件。
+`roster.py` 会先读赛事端点，再按端点返回的 `rounds` URL 串行读取每轮参赛者并去重。只有全轮次并集与核验后的 `expected` 一致，才会生成候选名单；每轮原始响应缓存在 `inputs/lists/<slug>_rounds/`，完整名单另存为 `inputs/lists/<slug>.csv`。如果总数仍不符，停止并按下方说明改用可核验的完整排名文件。
 
 ```bash
 python -m data_processing.roster inputs/sources.csv inputs/lists inputs/cohort.csv
@@ -142,7 +142,7 @@ wc -l inputs/cohort.csv
 head -n 3 inputs/cohort.csv
 ```
 
-若旧赛事接口不可用、只返回部分人、人数不符，优先使用公开历史排名文件或可核验的完整导出。把每场名单独立保存成 `inputs/lists/<slug>.csv`，首行只有 `username`，其余每行一名棋手。程序优先使用该文件。人数差异若来自退赛、排名文件去重等，另存差异说明，核实完整口径后再更改 `expected`。拿不到可靠名单则更换这场来源并记录原因。不要使用当前排行榜或 2026 年参赛名单来填补。
+若旧赛事接口和轮次接口不可用、仍只返回部分人或人数不符，优先使用公开历史排名文件或可核验的完整导出。把每场名单独立保存成 `inputs/lists/<slug>.csv`，首行只有 `username`，其余每行一名棋手。程序优先使用该文件。人数差异若来自退赛、排名文件去重等，另存差异说明，核实完整口径后再更改 `expected`。拿不到可靠名单则更换这场来源并记录原因。不要使用当前排行榜或 2026 年参赛名单来填补。
 
 ### 1.3 账号档案与下载策略
 
