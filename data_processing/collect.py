@@ -225,6 +225,10 @@ def _doc_from_compact(path):
 def _available_months(canonical,old,lo,hi):
     saved=old.get("available_months")
     if isinstance(saved,list): return sorted({m for m in saved if lo<=m<hi})
+    if old.get("status") in ("complete","complete_with_410") and old.get("months"):
+        return sorted({m for m in old["months"] if lo<=m<hi})
+    if old.get("status") in ("complete","complete_with_410") and old.get("months"):
+        return sorted({m for m in old["months"] if lo<=m<hi})
     prefix="player/"+quote(canonical,safe="")+"/games/"
     links=get(prefix+"archives").get("archives")
     if not isinstance(links,list): raise ValueError("bad archive index")
