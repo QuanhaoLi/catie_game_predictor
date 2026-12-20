@@ -75,38 +75,30 @@
 
 ### 1.1 建环境，先跑离线自测
 
-参考环境为 Linux、Python 3.11 或 3.12。以下命令均从同一项目根目录运行。把本 Markdown 文件保存在空目录中，文件名沿用 `Blitz_WDL_150K_v1.0.md`。先执行下面的提取器。它只从本文末尾提取命名的代码块，不下载数据，也不自动执行这些程序。遇到重名文件会停止，避免覆盖修改。
+参考环境为 Linux、Python 3.11 或 3.12。以下命令均从项目根目录运行。本仓库已经按 `docs/CODEX.md` 将十个程序整理在 `data_processing/`、`train/` 和 `test/` 中，不要再次提取到单一 `src/` 目录。
 
 ```bash
-mkdir -p src inputs/lists raw indexes packs runs reports logs
-python3 - <<'PY'
-import re
-from pathlib import Path
-text = Path("Blitz_WDL_150K_v1.0.md").read_text(encoding="utf-8")
-files = re.findall(r"<!-- script: ([a-z_]+\.py) -->\n```python\n(.*?)\n```", text, re.S)
-assert len(files) == len(dict(files)) == 10, [n for n,_ in files]
-for name, body in files:
-    with open(Path("src")/name, "x", encoding="utf-8") as f:
-        f.write(body + "\n")
-print("Extracted", len(files), "scripts")
-PY
+mkdir -p inputs/lists raw indexes packs runs reports logs
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install numpy==2.3.5 pandas==2.2.3 pyarrow==19.0.1 requests
+python -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip freeze > reports/environment-local.txt
+python -m compileall -q data_processing train test
+python -m test.smoke > logs/smoke.log 2>&1
+tail -n 1 logs/smoke.log
 ```
 
-GPU 主机先执行 `nvidia-smi` 核对卡数和驱动。下列是 PyTorch 官方历史安装页列出的 CUDA 11.8 组合。若已有能在 V100 上工作的环境，可直接复用并记录版本。安装 CPU 和 CUDA 两条命令只执行适合本机的一条。
+远端 GPU 主机在 `~/game_predictor` 下使用 Miniconda `predictor` 环境。首次创建环境时执行 `CONDARC=.condarc ~/game_predictor/miniconda3/bin/conda env create -f environment.yml`，再用清华 PyPI 镜像安装 `requirements.txt`，最后按下方的 CUDA 11.8 命令安装 PyTorch。已有环境不重复创建。
 
 ```bash
-# GPU 环境
+source "$HOME/game_predictor/miniconda3/etc/profile.d/conda.sh"
+conda activate predictor
+python -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cu118
-# 仅做 CPU 自测时，改用下面这条
-# python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
-
-python -m pip freeze > reports/environment.txt
-python -m compileall -q src
-python src/smoke.py > logs/smoke.log 2>&1
-tail -n 1 logs/smoke.log
+python -m pip freeze > reports/environment-remote.txt
+python -m compileall -q data_processing train test
+python -m test.smoke > logs/smoke.log 2>&1
 ```
 
 最后一行应以 `PASS: 4 modes` 开头。自测构造两个虚拟账号，包含反序、重复局、Bullet、跨年预热和缺失月份。预期得到 74 条训练视角、36 条验证视角、18 盘验证局，门槛组有 37 条训练视角。自测使用明确设定为赛前值的合成 PGN 头。**合成测试通过不等于公开档案中的 PGN 头已验证。**
@@ -140,11 +132,10 @@ arena-kings-3826681,ArenaKings,1487
 30-blitz-3907989,Open3,1033
 ```
 
-`slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 先设置真实可联系的 User-Agent 信息，以下示例中的联系方式需替换。不可把访问令牌或账号密码放进该值。
+`slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 使用可识别的 User-Agent。项目负责人选择不提供联系人邮箱，因此本次使用 `BlitzWDL/1.0`；若以后有公共项目联系方式，可通过 `CHESS_CONTACT` 附加。不可把访问令牌或账号密码放进该值。
 
 ```bash
-export CHESS_CONTACT='项目维护人的真实联系邮箱'
-python src/roster.py inputs/sources.csv inputs/lists inputs/cohort.csv
+python -m data_processing.roster inputs/sources.csv inputs/lists inputs/cohort.csv
 wc -l inputs/cohort.csv
 head -n 3 inputs/cohort.csv
 ```
@@ -166,17 +157,17 @@ Chess.com 的公开月档案按账号获取。以下四个路径均相对 `https
 
 ```bash
 set -euo pipefail
-python src/collect.py inputs/cohort.csv raw/pilot --limit 3 | tee logs/first3.log
-python src/collect.py inputs/cohort.csv raw/pilot --limit 500 | tee logs/pilot.log
-python src/index_games.py raw/pilot indexes/pilot.sqlite | tee logs/index-pilot.log
-python src/diagnose.py indexes/pilot.sqlite | tee reports/rating-pilot.txt
+python -m data_processing.collect inputs/cohort.csv raw/pilot --limit 3 | tee logs/first3.log
+python -m data_processing.collect inputs/cohort.csv raw/pilot --limit 500 | tee logs/pilot.log
+python -m data_processing.index_games raw/pilot indexes/pilot.sqlite | tee logs/index-pilot.log
+python -m data_processing.diagnose indexes/pilot.sqlite | tee reports/rating-pilot.txt
 ```
 
 默认 `--lo 2024-01 --hi 2026-01`，从 2024 年 1 月到 2025 年 12 月。2024 年只补历史。先抓完整预热期可简化缺口判断。资源紧张可从最近月份倒推，保证目标前有连续 15 盘后停止，另存实际覆盖起点。没有充足历史就少生成样本。
 
 **断点与故障处理**
 
-- 由一个进程串行请求。使用真实 User-Agent 联系方式，设置连接和读取超时。不要让四张卡各自下载。训练进程只读本地文件。
+- 由一个进程串行请求。使用可识别的项目 User-Agent，设置连接和读取超时。若提供公共项目联系方式，可附加到 `CHESS_CONTACT`。不要让四张卡各自下载。训练进程只读本地文件。
 - 对 429 遵守 `Retry-After`，持续受限则停止并延后。网络错误和 5xx 用带随机抖动的指数退避，最多尝试 6 次。对 401、403 停止检查访问。对 404 先核对账号是否改名和路径。410 永久记录，不反复请求该 URL。
 - 每个 `raw/<snapshot>/<player_id>/` 中保存 `YYYY-MM.json.gz` 和 `index.json`。索引包含账号、请求区间、抓取时间、成功月份的行数和 SHA-256、失败月份原因。写入临时文件后原子重命名。
 - 只有正确解析的档案清单才能支持“该月未列出任何公开对局”的判断。已列出的月份下载失败、截断、返回结构异常、哈希不符，都算缺口。若另一来源确证未列出月份有比赛，立即标记矛盾并补抓，不跨矛盾拼窗口。
@@ -294,8 +285,8 @@ g,rw,rb
 每条记录包括 `g` 对局 ID、`pid` 本人 ID、`side` 真实颜色（0 白 1 黑）、`y` 本人标签、`r` 本人赛前分、`t` 开局 UTC 秒、`eid` 赛事 ID、`hist[15]` 历史局 ID、`x[16,7]` 输入。只有 x 进入网络。r 只参与样本权重和审计。每条记录 612 字节，具体小端数据类型见附录 `pack.py`。准备核验后的等级分表再执行以下命令。
 
 ```bash
-python src/pack.py indexes/pilot.sqlite packs/pilot --pre inputs/pre-pilot.csv
-python src/audit.py packs/pilot/train.bin packs/pilot/blitz.bin | tee reports/pilot-audit.txt
+python -m data_processing.pack indexes/pilot.sqlite packs/pilot --pre inputs/pre-pilot.csv
+python -m data_processing.audit packs/pilot/train.bin packs/pilot/blitz.bin | tee reports/pilot-audit.txt
 ```
 
 需要额外隔离的局可传 `--blocked inputs/blocked.csv`，首行必须为 `g,reason`，每局一行。若已独立确认整批数据的 PGN 头可靠，可以用 `--verified-headers` **替换** `--pre inputs/pre-pilot.csv`。不要通过切换此参数来规避核验。每次打包必须选择新的输出目录。
@@ -325,10 +316,10 @@ python src/audit.py packs/pilot/train.bin packs/pilot/blitz.bin | tee reports/pi
 6. 下面将最终的核心快照目录命名为 `raw/core`。若继续使用 `raw/pilot`，把第一行输入替换成实际目录。不要把原始目录、验证专用补抓和测试补抓递归混合。
 
 ```bash
-python src/index_games.py raw/core indexes/core.sqlite | tee logs/index-core.log
-python src/diagnose.py indexes/core.sqlite > reports/rating-core.txt
-python src/pack.py indexes/core.sqlite packs/core --pre inputs/pre-core.csv
-python src/audit.py packs/core/train.bin packs/core/blitz.bin > reports/core-audit.txt
+python -m data_processing.index_games raw/core indexes/core.sqlite | tee logs/index-core.log
+python -m data_processing.diagnose indexes/core.sqlite > reports/rating-core.txt
+python -m data_processing.pack indexes/core.sqlite packs/core --pre inputs/pre-core.csv
+python -m data_processing.audit packs/core/train.bin packs/core/blitz.bin > reports/core-audit.txt
 ```
 
 若额外按每月分块重建窗口，必须把上个分块已核验的最后 15 盘和缺口状态带入下月。最简单、误差最小的分片方式是按棋手 ID 分区，让同一玩家所有月份由同一进程处理。分片合并后仍需全局检查 game_id 唯一性和冲突。
@@ -353,11 +344,11 @@ titled-tuesday-blitz-december-02-2025-EXAMPLE,12345,valid,100,inputs/verified/12
 `eid` 采用赛事唯一数字编号。示例中的编号、局数均非真实数据。`events.py` 生成精确的 `g,eid,split` 清单。对局 ID 文件与归档中该赛事的已知对局不一致、出现重叠或总数不符时，先复核。
 
 ```bash
-python src/collect.py inputs/valid_people.csv raw/valid --limit 1000000 --lo 2024-01 --hi 2026-01 | tee logs/valid.log
-python src/index_games.py raw/valid indexes/valid.sqlite
-python src/events.py indexes/valid.sqlite inputs/valid_sources.csv inputs/valid_events.csv
-python src/pack.py indexes/valid.sqlite packs/ttdev --pre inputs/pre-valid.csv --events inputs/valid_events.csv
-python src/audit.py packs/core/train.bin packs/ttdev/valid.bin > reports/train-valid-audit.txt
+python -m data_processing.collect inputs/valid_people.csv raw/valid --limit 1000000 --lo 2024-01 --hi 2026-01 | tee logs/valid.log
+python -m data_processing.index_games raw/valid indexes/valid.sqlite
+python -m data_processing.events indexes/valid.sqlite inputs/valid_sources.csv inputs/valid_events.csv
+python -m data_processing.pack indexes/valid.sqlite packs/ttdev --pre inputs/pre-valid.csv --events inputs/valid_events.csv
+python -m data_processing.audit packs/core/train.bin packs/ttdev/valid.bin > reports/train-valid-audit.txt
 ```
 
 `--limit 1000000` 表示对这个小名单全部处理，运行前确认名单行数没有超过上限。相同的 2025 年末 TT 可在 `blitz.bin` 和 `valid.bin` 同时出现，这是验证全集与目标子集的关系，不能把二者拼接成验证集或合并重训。两者与开发训练集的目标 ID 必须分别互斥。若没有一场可用的 2025 TT，停止按 TT 挑模型，先修清单与覆盖问题，不能临时用 2026 TT 代替。
@@ -371,7 +362,7 @@ python src/audit.py packs/core/train.bin packs/ttdev/valid.bin > reports/train-v
 - [ ] 记录每一步排除原因和总数。保留原始清单、代码、二进制输入和哈希。四个进程读取相同的只读文件。
 
 ```bash
-sha256sum src/*.py inputs/cohort.csv inputs/valid_events.csv packs/core/train.bin packs/core/blitz.bin packs/ttdev/valid.bin > reports/dev.sha256
+sha256sum data_processing/*.py train/*.py test/*.py inputs/cohort.csv inputs/valid_events.csv packs/core/train.bin packs/core/blitz.bin packs/ttdev/valid.bin > reports/dev.sha256
 sha256sum -c reports/dev.sha256
 ```
 
@@ -475,17 +466,27 @@ $$
 
 ### 2.4 四卡启动前
 
+**本机须按 GPU UUID 选卡。** `nvidia-smi` 的编号与 CUDA 默认编号顺序不同；不要把数字编号传给 `CUDA_VISIBLE_DEVICES`。先筛出四张 V100，再限制进程只看这些 UUID，核对名称后才做 GPU 运算。
+
 ```bash
-source .venv/bin/activate
+source "$HOME/game_predictor/miniconda3/etc/profile.d/conda.sh"
+conda activate predictor
 sha256sum -c reports/dev.sha256
-nvidia-smi > reports/gpu.txt
-python - <<'PY'
+nvidia-smi --query-gpu=index,uuid,name,memory.total,driver_version --format=csv > reports/gpu.txt
+mapfile -t v100s < <(
+    nvidia-smi --query-gpu=uuid,name --format=csv,noheader |
+      awk -F, '$2 ~ /Tesla V100-PCIE-16GB/ {gsub(/[[:space:]]/, "", $1); print $1}'
+)
+[[ "${#v100s[@]}" -eq 4 ]] || { echo "Expected four V100s; stop" >&2; exit 1; }
+visible="$(IFS=,; echo "${v100s[*]}")"
+CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$visible" python - <<'PY'
 import torch
-print(torch.__version__, torch.version.cuda, torch.cuda.device_count())
-assert torch.cuda.device_count() >= 4
+names=[torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]
+print(torch.__version__, torch.version.cuda, names)
+assert len(names)==4 and all("V100" in n for n in names)
 for i in range(4):
     x = torch.ones(8,8,device=f"cuda:{i}")
-    print(i,torch.cuda.get_device_name(i),torch.cuda.get_device_capability(i),(x@x)[0,0].item())
+    print(i,names[i],torch.cuda.get_device_capability(i),(x@x)[0,0].item())
 PY
 ```
 
@@ -493,42 +494,15 @@ PY
 
 ### 2.5 四张卡同时训练
 
-把下面脚本放进项目根目录的 `run_dev.sh`。需要 Bash。每张物理卡只对自己的进程可见，进程内部都用 `cuda:0`。无需 DDP、DataParallel 或梯度同步。一个模型的有效 batch 仍是 1024。
+使用项目根目录的 `run_dev.sh`。需要 Bash。脚本按 UUID 筛选四张 Tesla V100，并在启动训练前检查可见设备名称；每个进程只看到一张卡，进程内部使用 `cuda:0`。不要改成数字编号循环。无需 DDP、DataParallel 或梯度同步。一个模型的有效 batch 仍是 1024。
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-source .venv/bin/activate
-export OMP_NUM_THREADS=1
-export OPENBLAS_NUM_THREADS=1
-export CUBLAS_WORKSPACE_CONFIG=:4096:8
-seed="${1:-42}"
-base="runs/dev_${seed}"
-mkdir -p logs
-mkdir "$base"
-modes=(uniform linear exp cut2300)
-pids=()
-for gpu in 0 1 2 3
-do
-    mode="${modes[$gpu]}"
-    CUDA_VISIBLE_DEVICES="$gpu" python -u src/fit.py "$mode" \
-      packs/core/train.bin "$base/$mode" --valid packs/ttdev/valid.bin \
-      --seed "$seed" --device cuda:0 --batch 1024 --epochs 20 \
-      > "logs/dev_${seed}_${mode}.log" 2>&1 &
-    pids+=("$!")
-done
-rc=0
-for pid in "${pids[@]}"
-do
-    wait "$pid" || rc=1
-done
-exit "$rc"
+bash run_dev.sh 42
 ```
 
 用以下命令检查训练日志和初始化指纹。
 
 ```bash
-bash run_dev.sh 42
 tail -n 3 logs/dev_42_*.log
 python - <<'PY'
 from pathlib import Path
@@ -555,17 +529,24 @@ PY
 - `log.jsonl` 记录更新步、区间训练损失、验证 Log Loss、有效遍历次数。
 - `model.pt` 保存所选权重和缩放参数，`choice.json` 保存对应的验证步数。用临时文件原子替换检查点。
 - 参考实现没有自动恢复优化器状态。意外中断后，将旧输出目录改名保留，用原始配置和种子从头重跑该组。不要把仅有推理权重的文件当作完整训练状态。
-- 如果四个进程都挤在物理卡 0，先检查 `CUDA_VISIBLE_DEVICES` 的设置位置。若集群调度器用 GPU UUID 隔离设备，应改用分配给该作业的四个标识。
+- 若调度器改变了设备可见性，先重新核对 UUID 与设备名称；无法确认四张 V100 时停止启动训练。
 
 ### 2.6 冻结验证结果，再做全年重训
 
 对四个最佳开发模型各做一次验证输出。先算主指标，再分析双方融合和分歧。
 
 ```bash
-for mode in uniform linear exp cut2300
-do
-    python src/score.py "runs/dev_42/$mode/model.pt" packs/ttdev/valid.bin \
-      "reports/dev_42_$mode" --device cuda:0
+mapfile -t v100s < <(
+    nvidia-smi --query-gpu=uuid,name --format=csv,noheader |
+      awk -F, '$2 ~ /Tesla V100-PCIE-16GB/ {gsub(/[[:space:]]/, "", $1); print $1}'
+)
+[[ "${#v100s[@]}" -eq 4 ]] || { echo "Expected four V100s; stop" >&2; exit 1; }
+modes=(uniform linear exp cut2300)
+for slot in 0 1 2 3; do
+    mode="${modes[$slot]}"
+    CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="${v100s[0]}" \
+      python -m test.score "runs/dev_42/$mode/model.pt" packs/ttdev/valid.bin \
+        "reports/dev_42_$mode" --device cuda:0
 done
 ```
 
@@ -577,7 +558,7 @@ done
 set -euo pipefail
 test ! -e packs/full2025.bin
 cat packs/core/train.bin packs/core/blitz.bin > packs/full2025.bin
-python src/audit.py packs/full2025.bin > reports/full2025-audit.txt
+python -m data_processing.audit packs/full2025.bin > reports/full2025-audit.txt
 sha256sum packs/full2025.bin > reports/full2025.sha256
 ```
 
@@ -586,16 +567,17 @@ sha256sum packs/full2025.bin > reports/full2025.sha256
 ```bash
 #!/usr/bin/env bash
 set -euo pipefail
-source .venv/bin/activate
+source "$HOME/game_predictor/miniconda3/etc/profile.d/conda.sh"
+conda activate predictor
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 CUBLAS_WORKSPACE_CONFIG=:4096:8
 seed="${1:-42}"
 export SEED="$seed"
 base="runs/final_${seed}"
 mkdir "$base"
-PYTHONPATH=src python - <<'PY' > "$base/budget.txt"
+python - <<'PY' > "$base/budget.txt"
 import json,math,os
 from pathlib import Path
-from pack import readbin
+from data_processing.pack import readbin
 data=readbin("packs/full2025.bin")
 for i,mode in enumerate(("uniform","linear","exp","cut2300")):
     d=Path("runs")/("dev_"+os.environ["SEED"])/mode
@@ -604,10 +586,22 @@ for i,mode in enumerate(("uniform","linear","exp","cut2300")):
     n=int((data["r"]>=2300).sum()) if mode=="cut2300" else len(data)
     print(i,mode,math.ceil(best["step"]*n/meta["active"]),meta["batch"])
 PY
+mapfile -t gpus < <(
+    nvidia-smi --query-gpu=uuid,name --format=csv,noheader |
+      awk -F, '$2 ~ /Tesla V100-PCIE-16GB/ {gsub(/[[:space:]]/, "", $1); print $1}'
+)
+if [[ "${#gpus[@]}" -ne 4 ]]; then
+    echo "Expected exactly four Tesla V100 GPUs; refusing to train" >&2
+    exit 1
+fi
+visible="$(IFS=,; echo "${gpus[*]}")"
+CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$visible" \
+  python -c 'import torch; names=[torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]; print(names); assert len(names)==4 and all("V100" in n for n in names)'
 pids=()
-while read -r gpu mode steps batch
+while read -r slot mode steps batch
 do
-    CUDA_VISIBLE_DEVICES="$gpu" python -u src/fit.py "$mode" packs/full2025.bin \
+    gpu="${gpus[$slot]}"
+    CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="$gpu" python -u -m train.fit "$mode" packs/full2025.bin \
       "$base/$mode" --seed "$seed" --device cuda:0 --batch "$batch" \
       --refit-steps "$steps" > "logs/final_${seed}_${mode}.log" 2>&1 &
     pids+=("$!")
@@ -636,16 +630,23 @@ sha256sum "$base"/*/model.pt > "$base/frozen.sha256"
 ```bash
 set -euo pipefail
 sha256sum -c runs/final_42/frozen.sha256
-python src/collect.py inputs/test_people.csv raw/test --limit 1000000 --lo 2024-01 --hi 2027-01 | tee logs/test-download.log
-python src/index_games.py raw/test indexes/test.sqlite
-python src/events.py indexes/test.sqlite inputs/test_sources.csv inputs/test_events.csv
-python src/pack.py indexes/test.sqlite packs/tt2026 --pre inputs/pre-test.csv --events inputs/test_events.csv
-python src/audit.py packs/full2025.bin packs/tt2026/test.bin > reports/test-audit.txt
+python -m data_processing.collect inputs/test_people.csv raw/test --limit 1000000 --lo 2024-01 --hi 2027-01 | tee logs/test-download.log
+python -m data_processing.index_games raw/test indexes/test.sqlite
+python -m data_processing.events indexes/test.sqlite inputs/test_sources.csv inputs/test_events.csv
+python -m data_processing.pack indexes/test.sqlite packs/tt2026 --pre inputs/pre-test.csv --events inputs/test_events.csv
+python -m data_processing.audit packs/full2025.bin packs/tt2026/test.bin > reports/test-audit.txt
 sha256sum inputs/test_events.csv packs/tt2026/test.bin > reports/test.sha256
-for mode in uniform linear exp cut2300
-do
-    python src/score.py "runs/final_42/$mode/model.pt" packs/tt2026/test.bin \
-      "reports/test_42_$mode" --device cuda:0
+mapfile -t v100s < <(
+    nvidia-smi --query-gpu=uuid,name --format=csv,noheader |
+      awk -F, '$2 ~ /Tesla V100-PCIE-16GB/ {gsub(/[[:space:]]/, "", $1); print $1}'
+)
+[[ "${#v100s[@]}" -eq 4 ]] || { echo "Expected four V100s; stop" >&2; exit 1; }
+modes=(uniform linear exp cut2300)
+for slot in 0 1 2 3; do
+    mode="${modes[$slot]}"
+    CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES="${v100s[0]}" \
+      python -m test.score "runs/final_42/$mode/model.pt" packs/tt2026/test.bin \
+        "reports/test_42_$mode" --device cuda:0
 done
 ```
 
@@ -842,7 +843,9 @@ def atomic(p, b):
     q.replace(p)
 
 def get(path):
-    headers = {"User-Agent": "BlitzWDL/1.0 (" + os.environ["CHESS_CONTACT"] + ")"}
+    contact = os.environ.get("CHESS_CONTACT", "").strip()
+    agent = "BlitzWDL/1.0" + (" (" + contact + ")" if contact else "")
+    headers = {"User-Agent": agent}
     for i in range(6):
         time.sleep(0.4)
         delay = 2**i + random.random()
@@ -921,8 +924,6 @@ def main():
     p.add_argument("--hi", default="2026-01")
     p.add_argument("--limit", type=int, default=500)
     a = p.parse_args()
-    if not os.environ.get("CHESS_CONTACT"):
-        p.error("set CHESS_CONTACT to a real contact")
     if a.lo >= a.hi or a.limit < 1:
         p.error("check dates or limit")
     rows = {}

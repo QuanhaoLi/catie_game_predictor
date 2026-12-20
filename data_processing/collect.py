@@ -17,7 +17,9 @@ def atomic(p, b):
     q.replace(p)
 
 def get(path):
-    headers = {"User-Agent": "BlitzWDL/1.0 (" + os.environ["CHESS_CONTACT"] + ")"}
+    contact = os.environ.get("CHESS_CONTACT", "").strip()
+    agent = "BlitzWDL/1.0" + (" (" + contact + ")" if contact else "")
+    headers = {"User-Agent": agent}
     for i in range(6):
         time.sleep(0.4)
         delay = 2**i + random.random()
@@ -96,8 +98,6 @@ def main():
     p.add_argument("--hi", default="2026-01")
     p.add_argument("--limit", type=int, default=500)
     a = p.parse_args()
-    if not os.environ.get("CHESS_CONTACT"):
-        p.error("set CHESS_CONTACT to a real contact")
     if a.lo >= a.hi or a.limit < 1:
         p.error("check dates or limit")
     rows = {}

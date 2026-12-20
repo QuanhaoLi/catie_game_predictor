@@ -7,6 +7,9 @@ The source is split into the three project sections required by `docs/CODEX.md`:
 - `train/`: the shared model and four training modes
 - `test/`: offline smoke test and checkpoint scoring
 
+The collector identifies itself as `BlitzWDL/1.0`. Set `CHESS_CONTACT` only
+when a public project contact has been supplied.
+
 ## Local offline check
 
 ```bash
