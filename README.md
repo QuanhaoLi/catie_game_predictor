@@ -50,3 +50,7 @@ from `requirements.txt` using the Tsinghua PyPI mirror, then install the CUDA
 selected by GPU UUID because CUDA ordinals differ from `nvidia-smi` indices on
 this host. The GTX 750 (GPU 0) must not be used. Keep the project and generated
 data under `~/game_predictor` on the machine.
+
+After transferring verified full v2 development packs to A, use
+`bash run_full_v2.sh 42` for the four fixed weight runs. See
+`docs/full_v2_training.md` for input packs and validation behavior.

@@ -127,12 +127,18 @@ def merge_index(source,dest):
         for table in tables:
             main_cols=[r[1] for r in db.execute("PRAGMA main.table_info("+table+")")]
             shard_cols=[r[1] for r in db.execute("PRAGMA shard.table_info("+table+")")]
+            if not main_cols and shard_cols:
+                ddl=db.execute("SELECT sql FROM shard.sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()
+                if ddl and ddl[0]:
+                    db.execute(ddl[0].replace("CREATE TABLE ","CREATE TABLE main.",1))
+                    main_cols=[r[1] for r in db.execute("PRAGMA main.table_info("+table+")")]
             if not main_cols or not shard_cols:
                 continue
             cols=[c for c in main_cols if c in shard_cols]
             names=",".join('"'+c+'"' for c in cols)
             db.execute(f"INSERT OR IGNORE INTO main.{table} ({names}) SELECT {names} FROM shard.{table}")
-        if db.execute("PRAGMA shard.table_info(games)").fetchall():
+        if (db.execute("PRAGMA main.table_info(games)").fetchall()
+            and db.execute("PRAGMA shard.table_info(games)").fetchall()):
             db.execute("""UPDATE main.games SET conflict=1 WHERE g IN (
               SELECT m.g FROM main.games m JOIN shard.games s ON s.g=m.g
               WHERE m.wn IS NOT s.wn OR m.bn IS NOT s.bn OR m.start IS NOT s.start
