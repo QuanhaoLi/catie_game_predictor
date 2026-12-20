@@ -128,7 +128,7 @@ python -m test.smoke > logs/smoke.log 2>&1
 slug,source,expected,registered
 early-titled-tuesday-blitz-december-17-2024-5287647,TT,767,783
 arena-kings-3826681,ArenaKings,1425,1487
-50-blitz-3898581,Open5,1746,1746
+50-blitz-3898581,Open5,1713,1746
 30-blitz-3907989,Open3,1033,1033
 ```
 
