@@ -3,6 +3,7 @@ docs/machine.md
 
 # Local environments and Python cache files.
 .venv/
+/miniconda3/
 __pycache__/
 *.py[cod]
 

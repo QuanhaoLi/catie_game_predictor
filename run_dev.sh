@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-source "$HOME/miniconda3/etc/profile.d/conda.sh"
+source "$HOME/game_predictor/miniconda3/etc/profile.d/conda.sh"
 conda activate predictor
 export OMP_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1

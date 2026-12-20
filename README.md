@@ -19,7 +19,8 @@ python -m test.smoke
 
 ## GPU machine
 
-Create the `predictor` environment from `environment.yml`, install the packages
+Install Miniconda under `~/game_predictor/miniconda3`, create the `predictor`
+environment from `environment.yml`, install the packages
 from `requirements.txt` using the Tsinghua PyPI mirror, then install the CUDA
 11.8 PyTorch wheel as specified in the experiment document. The four training
 workers must use physical GPUs 1–4; physical GPU 0 is reserved and must not be
