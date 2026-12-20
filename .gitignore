@@ -1,0 +1,18 @@
+# Machine connection details are local-only.
+docs/machine.md
+
+# Local environments and Python cache files.
+.venv/
+__pycache__/
+*.py[cod]
+
+# Snapshot data and generated research artifacts.
+/raw/
+/indexes/
+/packs/
+/runs/
+/logs/
+
+# Temporary files.
+*.tmp
+.DS_Store
