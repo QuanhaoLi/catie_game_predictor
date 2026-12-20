@@ -1,5 +1,7 @@
 """Offline check that TT opponent supplementation respects strict event time."""
 import csv
+import gzip
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -59,6 +61,10 @@ class TTSupplementTests(unittest.TestCase):
             self.assertEqual(result["covered"],1)
             self.assertEqual(calls.count("player/external/games/2025/11"),1)
             self.assertEqual(calls.count("player/external/games/2025/10"),1)
+            cached=json.loads(gzip.decompress((root/"raw"/"2"/"2025-10.json.gz").read_bytes()))
+            self.assertEqual(cached["schema"],"compact_game_v2")
+            self.assertNotIn("pgn",cached["games"][0])
+            self.assertNotIn("fen",cached["games"][0])
             build_proxy(dbpath,"lagged_both_v1","2025-11-01T00:00:00Z","2026-01-01T00:00:00Z")
             db=sqlite3.connect(dbpath)
             row=db.execute("SELECT me,opp,self_source_end,opp_source_g,opp_source_end FROM pre "
