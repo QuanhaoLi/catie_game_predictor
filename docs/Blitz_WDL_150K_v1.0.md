@@ -134,6 +134,8 @@ arena-kings-3826681,ArenaKings,1487
 
 `slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 使用可识别的 User-Agent。项目负责人选择不提供联系人邮箱，因此本次使用 `BlitzWDL/1.0`；若以后有公共项目联系方式，可通过 `CHESS_CONTACT` 附加。不可把访问令牌或账号密码放进该值。
 
+`roster.py` 会先读赛事端点，再按端点返回的 `rounds` URL 串行读取每轮参赛者并去重。只有全轮次并集与核验后的 `expected` 一致，才会生成候选名单；每轮原始响应缓存在 `inputs/lists/<slug>_rounds/`。如果总数仍不符，停止并按下方说明改用可核验的完整排名文件。
+
 ```bash
 python -m data_processing.roster inputs/sources.csv inputs/lists inputs/cohort.csv
 wc -l inputs/cohort.csv
@@ -953,10 +955,41 @@ if __name__ == "__main__":
 
 <!-- script: roster.py -->
 ```python
-"""sources.csv columns: slug,source,expected. Optional fallback: lists/<slug>.csv."""
+"""Build a verified roster from tournament and round endpoints."""
 import csv,json,re,sys
 from pathlib import Path
-from collect import get,atomic,digest
+from urllib.parse import urlsplit
+from data_processing.collect import get,atomic,digest
+
+def participant_names(rows,label):
+    if not isinstance(rows,list):
+        raise ValueError(("missing participant list",label))
+    names = {r["username"].strip().lower() for r in rows}
+    if "" in names or len(names)!=len(rows):
+        raise ValueError(("empty or duplicate participant",label))
+    return names
+
+def complete_roster(event,folder,slug):
+    names = participant_names(event.get("players"),slug)
+    rounds = event.get("rounds",[])
+    if not isinstance(rounds,list):
+        raise ValueError(("bad round list",slug))
+    expected_rounds = event.get("settings",{}).get("total_rounds")
+    if expected_rounds is not None and len(rounds)!=int(expected_rounds):
+        raise ValueError(("round count mismatch",slug,len(rounds),expected_rounds))
+    round_dir = folder/(slug+"_rounds")
+    for number,link in enumerate(rounds,1):
+        parsed = urlsplit(link)
+        prefix = "/pub/tournament/"+slug+"/"
+        if parsed.hostname != "api.chess.com" or not parsed.path.startswith(prefix):
+            raise ValueError(("unexpected round URL",slug,link))
+        endpoint = parsed.path.removeprefix("/pub/")
+        cache = round_dir/(f"{number:02d}.json")
+        if not cache.exists():
+            atomic(cache,json.dumps(get(endpoint)).encode())
+        detail = json.loads(cache.read_text())
+        names.update(participant_names(detail.get("players"),endpoint))
+    return names
 
 def build(src,folder,out):
     if out.exists():
@@ -971,13 +1004,13 @@ def build(src,folder,out):
             if alt.exists():
                 with alt.open(encoding="utf-8-sig") as ff:
                     part = list(csv.DictReader(ff))
+                names = participant_names(part,"fallback "+slug)
             else:
                 if not cache.exists():
                     atomic(cache,json.dumps(get("tournament/"+slug)).encode())
-                part = json.loads(cache.read_text())["players"]
-            names = {r["username"].strip().lower() for r in part}
-            if "" in names or len(names)!=int(ev["expected"]) or len(names)!=len(part):
-                raise ValueError(("check roster",slug,len(part),len(names),ev["expected"]))
+                names = complete_roster(json.loads(cache.read_text()),folder,slug)
+            if len(names)!=int(ev["expected"]):
+                raise ValueError(("check roster",slug,len(names),ev["expected"]))
             for name in names:
                 people.setdefault(name,set()).add(ev["source"])
     if not people:
