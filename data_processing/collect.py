@@ -506,6 +506,7 @@ def main():
     years=tuple(y.strip() for y in a.years.split(",") if y.strip())
     known_ids,known_names=_known_players(a.known_player_ids)
     cached_names=_cached_name_map(a.root)
+    initial_network_accounts=sum(1 for u in ordered if u not in known_names and u not in cached_names)
     permanent_path=a.root/"permanent_410.json"; unresolved_path=a.root/"unresolved.json"
     known_path=a.root/"already_in_pilot.json"
     permanent=json.loads(permanent_path.read_text()) if permanent_path.exists() else {}
@@ -514,7 +515,8 @@ def main():
     stage="2024_history_warmup" if a.warmup_needed else "download_"+"_".join(years)
     global API_PROGRESS_CALLBACK
     ids=set(); started=time.monotonic(); start_iso=datetime.now(timezone.utc).isoformat()
-    processed=failed_accounts=skipped_cached=0
+    processed=failed_accounts=skipped_cached=network_accounts=0
+    network_elapsed=0.0
     last_success=last_error=None; current_account=current_pid=current_month=current_month_state=None
     current_month_rows=0; current_request=current_attempt=None; last_progress=0.0
     totals={"raw_games":0,"months":0,"downloaded_months":0,"reused_months":0,"failed_months":0}
@@ -524,12 +526,16 @@ def main():
         now=time.monotonic()
         if not force and now-last_progress<60: return
         elapsed=max(now-started,1e-6); pending=max(0,len(ordered)-processed)
-        eta=elapsed/processed*pending if processed else None
+        network_share=network_accounts/max(1,processed)
+        network_pending=(max(0,initial_network_accounts-network_accounts) if not a.warmup_needed
+                         else round(pending*network_share))
+        network_account_seconds=network_elapsed/max(1,network_accounts)
+        eta=network_account_seconds*network_pending if network_accounts>=10 else None
         span=min(60.0,elapsed)
         while API_SUCCESS_TIMES and API_SUCCESS_TIMES[0]<now-60: API_SUCCESS_TIMES.popleft()
         recent=sum(1 for t in API_SUCCESS_TIMES if t>=now-60)
-        estimated_per_account=API_SUCCESSFUL/max(1,processed)
-        remaining_requests=round(estimated_per_account*pending) if processed else None
+        estimated_per_account=API_SUCCESSFUL/max(1,network_accounts)
+        remaining_requests=round(estimated_per_account*network_pending) if network_accounts>=5 else None
         try: disk=shutil.disk_usage(a.root); used,free,total=disk.used,disk.free,disk.total
         except OSError: used=free=total=None
         state={"pipeline_version":"blitz_wdl_v2","current_stage":stage,"start_time":start_iso,
@@ -537,6 +543,7 @@ def main():
             "total_candidate_accounts":len(full_order),"selected_shard_accounts":len(ordered),
             "shard_offset":a.offset,"completed_accounts":a.offset+processed,"pending_accounts":pending,
             "skipped_cached_accounts":skipped_cached,"failed_accounts":failed_accounts,
+            "accounts_with_network_work":network_accounts,"estimated_network_accounts_remaining":network_pending,
             "current_account":current_account,"current_player_id":current_pid,"current_month":current_month,
             "current_month_state":current_month_state,"current_month_rows":current_month_rows,
             "current_request":current_request,"current_request_attempt":current_attempt,
@@ -582,6 +589,7 @@ def main():
     try:
         with ArchiveWriter(max_pending=3) as writer:
             for position,username in enumerate(ordered,1):
+                account_started=time.monotonic(); requests_before=API_SUCCESSFUL
                 current_account=username; current_pid=current_month=current_month_state=None; current_month_rows=0
                 player_id=None; state="cached"; account_rows=account_months=reused=downloaded=failed=raw_size=0
                 if username in known_names:
@@ -616,6 +624,8 @@ def main():
                 totals["raw_games"]+=account_rows; totals["months"]+=account_months
                 totals["downloaded_months"]+=downloaded; totals["reused_months"]+=reused
                 totals["failed_months"]+=failed; processed=position; save_ledgers()
+                if API_SUCCESSFUL>requests_before:
+                    network_accounts+=1; network_elapsed+=max(0.0,time.monotonic()-account_started)
                 print(username,player_id or "-",state,f"accounts={position}/{len(ordered)}",
                     f"unique_players={len(ids)}",f"months={account_months}",f"downloaded_months={downloaded}",
                     f"reused_months={reused}",f"failed_months={failed}",
