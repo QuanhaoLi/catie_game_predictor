@@ -7,7 +7,7 @@ from data_processing.index_games import stamp, import_csv
 ROW = np.dtype([("g","<i8"),("pid","<i8"),("side","<i4"),("y","<i4"),
                 ("r","<i4"),("t","<i8"),("eid","<i8"),("hist","<i8",(15,)),
                 ("x","<f4",(16,7))])
-LO, VAL, CUT, END = map(stamp,["2025-01","2025-11","2026-01","2027-01"])
+PRE, LO, VAL, CUT, END = map(stamp,["2024-01","2025-01","2025-11","2026-01","2027-01"])
 POLICIES = ("mixed_rating_proxy_v1","lagged_both_v1","strict_pregame_v1")
 
 def readbin(f):
@@ -49,7 +49,7 @@ def pack(a):
         import_csv(db,"blocked",a.blocked)
     names=("valid","test","seen") if a.events else (
         ("train","blitz") if a.target_split=="both" else
-        (("train",) if a.target_split in ("train","full2025") else ("valid",)))
+        (("train",) if a.target_split in ("train","development","full2024_2025") else ("valid",)))
     streams={n:open(a.out/(n+".bin"),"wb") for n in names}
     stats=collections.Counter()
     sql="""SELECT z.g,o.side,z.start,z.finish,z.base,z.inc,z.yw,z.jw,z.jb,
@@ -110,9 +110,11 @@ def pack(a):
             elif not a.events:
                 if a.target_split in ("both","train") and LO<=t<=end<VAL:
                     dest="train"
+                elif a.target_split=="development" and PRE<=t<=end<VAL:
+                    dest="train"
                 elif a.target_split in ("both","validation") and VAL<=t<=end<CUT:
                     dest="blitz" if a.target_split=="both" else "valid"
-                elif a.target_split=="full2025" and LO<=t<=end<CUT:
+                elif a.target_split=="full2024_2025" and PRE<=t<=end<CUT:
                     dest="train"
             if dest is not None:
                 if len(h)<15:
@@ -165,7 +167,7 @@ if __name__=="__main__":
     p.add_argument("out",type=Path)
     p.add_argument("--pre")
     p.add_argument("--rating-policy",choices=POLICIES,required=True)
-    p.add_argument("--target-split",choices=("both","train","validation","full2025"),default="both")
+    p.add_argument("--target-split",choices=("both","train","development","validation","full2024_2025"),default="both")
     p.add_argument("--events")
     p.add_argument("--blocked")
     pack(p.parse_args())

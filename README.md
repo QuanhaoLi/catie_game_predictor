@@ -13,10 +13,12 @@ The collector identifies itself as `BlitzWDL/1.0`. Set `CHESS_CONTACT` only
 when a public project contact has been supplied.
 
 The dataset pipeline uses `mixed_rating_proxy_v1` for training and
-`lagged_both_v1` for validation and the future final test. Training proxy
-ratings are audited against available lagged candidate histories; this audit is
-not ground truth for actual pre-game ratings. The 2026 final test is not
-collected by this dataset run.
+`lagged_both_v1` for validation and the 2026 Titled Tuesday final test.
+Development training uses existing 2024 core data plus 2025 January–October;
+final training uses existing 2024 core data plus all of 2025. Remaining and
+expanded core accounts fetch only 2025. Training proxy ratings are audited
+against available lagged candidate histories; this audit is not ground truth
+for actual pre-game ratings.
 
 ## Dataset build controls
 
@@ -26,8 +28,8 @@ after a paused collection, and `verify_dataset.sh` after packs are written.
 The run builds datasets and quality reports only; it does not start formal GPU
 training. Archive requests stay serial, use a persistent gzip-enabled HTTP
 session, and do not add a delay after successful responses. The collector writes
-only compact Standard Blitz metadata; 2025 archives are fetched first, then
-recent 2024 months are added only when early windows need them.
+only compact Standard Blitz metadata; remaining core accounts fetch 2025 only.
+Existing 2024 pilot/shard data stays reusable as training history and targets.
 
 ## Local offline check
 

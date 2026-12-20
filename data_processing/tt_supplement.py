@@ -119,7 +119,8 @@ def record_profile(db,pid,canonical,requested):
         is_core_player=max(coalesce(players.is_core_player,0),0),updated_at=excluded.updated_at""",
         (pid,canonical,requested,f"chesscom:{pid}",requested,canonical,"titled_tuesday_validation",now,now))
 
-def supplement(db_path,events_path,raw_root,progress_path=None,max_archive_months=24):
+def supplement(db_path,events_path,raw_root,progress_path=None,max_archive_months=12,
+              min_archive_month="2025-01"):
     db=sqlite3.connect(db_path)
     ensure_tables(db)
     targets=targets_for(db,events_path)
@@ -163,7 +164,7 @@ def supplement(db_path,events_path,raw_root,progress_path=None,max_archive_month
                     match=re.search(r"/games/(\d{4})/(\d{2})/?$",urlparse(link).path)
                     if match:
                         ym=match.group(1)+"-"+match.group(2)
-                        if ym<=datetime.fromtimestamp(max(starts),UTC).strftime("%Y-%m"):
+                        if min_archive_month<=ym<=datetime.fromtimestamp(max(starts),UTC).strftime("%Y-%m"):
                             api_path=urlparse(link).path
                             months[ym]=api_path.removeprefix("/pub/").lstrip("/")
                 manifest_path=raw_root/str(pid)/"index.json"
@@ -221,9 +222,10 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("db",type=Path); parser.add_argument("events",type=Path)
     parser.add_argument("raw_root",type=Path)
-    parser.add_argument("--max-archive-months",type=int,default=24)
+    parser.add_argument("--max-archive-months",type=int,default=12)
+    parser.add_argument("--min-archive-month",default="2025-01")
     args=parser.parse_args()
     print(json.dumps(supplement(args.db,args.events,args.raw_root,
-                                max_archive_months=args.max_archive_months),indent=2),flush=True)
+        max_archive_months=args.max_archive_months,min_archive_month=args.min_archive_month),indent=2),flush=True)
 
 if __name__=="__main__": main()

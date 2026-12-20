@@ -2,11 +2,11 @@
 
 The frozen SHA-256(seed 42) roster is split into the preserved 500-account pilot
 and the disjoint remaining 4,358-account shard. The collector fetches available
-2025 months first. It then walks backward through 2024 archive months only until
-the earliest 2025 target has 15 valid historical games and a prior rated game.
-Each account manifest records the complete available-month list and the fetched
-months. HTTP 410 is terminal; persistent HTTP 429 pauses with the successful
-month cache intact.
+2025 months for the remaining and expanded core accounts. Existing 2024 pilot
+archives and any already-downloaded 2024 shard files are reused as history and
+training targets; no new 2024 archive requests are made. Each account manifest
+records available months and fetched months. HTTP 410 is terminal; persistent
+HTTP 429 pauses with the successful month cache intact.
 
 The PubAPI client keeps one HTTP session, asks for gzip transfer encoding, and
 uses no fixed delay after successful responses. It still sends one request at a
@@ -32,15 +32,22 @@ does not use rating, result, or 2026 information. Expansion accounts are fetched
 once by stable player ID and recorded with their source batch. Any remaining
 shortfall is reported after the configured batches.
 
-`run_dataset.sh` starts the remote pipeline detached. It completes the 2025
-download stage, fetches only the needed 2024 warmup, and then indexes the compact
-month files. After collection it merges the pilot index, builds postgame rating history, fetches targeted
-pregame rating history for 2025 Nov–Dec Titled Tuesday validation opponents
-(at most 24 recent archive months per account),
-builds the mixed training and lagged validation proxies, and writes development,
-Titled Tuesday validation, and full-2025 packs. It then builds stable game-level
-subset indexes and reports coverage and integrity checks. It does not start
-formal GPU training.
+`run_dataset.sh` starts the remote pipeline detached. It downloads 2025 archives
+for the remaining core shard and then indexes the compact month files. After
+collection it merges the pilot index, builds postgame rating history, and makes
+development training from existing 2024 targets plus 2025 January–October.
+Validation uses 2025 November–December with `lagged_both_v1`. Final retraining
+uses existing 2024 targets plus all of 2025. Targeted validation opponent
+history requests are restricted to 2025 months. It then builds stable game-level
+subset indexes and reports 2024 and 2025 contributions separately. It does not
+start formal GPU training.
+
+The final test split is 2026 Titled Tuesday. The frozen event catalog is in
+`inputs/events_2026_titled_tuesday.csv`; December 15 is marked `seen`. Test data
+uses a separate event-specific index and `lagged_both_v1` and must not enter
+development or final-training packs. Core test participants add only their
+2026 archives; external event participants add 2025 and 2026 archives for
+pregame history. No test path requests a 2024 archive.
 
 Use `status_dataset.sh` for live collection and stage progress, `resume_dataset.sh`
 to continue an interrupted run from manifests, and `verify_dataset.sh` after
@@ -56,7 +63,7 @@ history, indexing, rating joins, packing, and checks add time after archive
 downloads; live progress reports each stage.
 
 The pilot's measured full-2025 yield is 463,493 unique packed targets from 500
-accounts. A straight 4,858-account projection is about 4.50 million, so the
-automatic expansion is expected to be needed. The first 1,000-account batch
-should cover the estimated gap; the second batch is the bounded fallback if the
-actual expansion yield is lower.
+accounts, projecting to about 4.50 million 2025 targets at 4,858 accounts. The
+existing 500-account 2024 archives contribute another 422,406 unique packed
+targets, but these do not count toward the 5-million 2025 budget. The bounded
+automatic expansion remains available if the measured 2025 total is short.

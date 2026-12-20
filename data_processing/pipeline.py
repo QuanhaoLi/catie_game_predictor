@@ -34,12 +34,11 @@ def selected_shard(cfg,name):
             return shard
     raise ValueError("unknown cohort shard "+name)
 
-def collector_command(cfg,shard,years="2025",warmup_needed=False):
+def collector_command(cfg,shard,years="2025"):
     command=[sys.executable,"-u","-m","data_processing.collect",
             str(absolute(cfg["cohort_file"])),str(absolute(shard["raw_root"])),
             "--lo",cfg["archive_start"],"--hi",cfg["archive_end_exclusive"],
             "--offset",str(shard["offset"]),"--limit",str(shard["limit"]),"--years",years]
-    if warmup_needed: command.append("--warmup-needed")
     known=cfg.get("known_player_ids_file")
     if known:
         command.extend(("--known-player-ids",str(absolute(known))))
@@ -213,10 +212,10 @@ def build_dataset_packs(cfg):
     opponent_roster=absolute("raw/validation_tt/opponents.csv")
     if not events_path.exists():
         build_titled_tuesday_events(db,events_path,opponent_roster)
-    pack_one(db,base/"development"/"train","mixed_rating_proxy_v1","train")
+    pack_one(db,base/"development"/"train","mixed_rating_proxy_v1","development")
     pack_one(db,base/"development"/"validation","lagged_both_v1","validation")
     pack_one(db,base/"development"/"validation_titled_tuesday","lagged_both_v1","validation",str(events_path))
-    pack_one(db,base/"final_train","mixed_rating_proxy_v1","full2025")
+    pack_one(db,base/"final_train","mixed_rating_proxy_v1","full2024_2025")
     subset_root=base/"subsets"
     subset_root.mkdir(parents=True,exist_ok=True)
     for label,path in (("development",base/"development"/"train"/"train.bin"),
@@ -274,15 +273,21 @@ def probe_final_train(cfg,db):
     if final.exists() and (final/"pack.json").exists():
         data=readbin(final/"train.bin")
         count=len(np.unique(data["g"]))
-        return count,final
+        lo=int(datetime(2025,1,1,tzinfo=timezone.utc).timestamp())
+        hi=int(datetime(2026,1,1,tzinfo=timezone.utc).timestamp())
+        target_2025=len(np.unique(data["g"][(data["t"]>=lo)&(data["t"]<hi)]))
+        return count,final,target_2025
     with tempfile.TemporaryDirectory(prefix=".scale-probe-",dir=base) as tmp:
         out=Path(tmp)/"final_train"
         pack(argparse.Namespace(db=str(db),out=out,pre=None,events=None,blocked=None,
-            rating_policy="mixed_rating_proxy_v1",target_split="full2025"))
+            rating_policy="mixed_rating_proxy_v1",target_split="full2024_2025"))
         data=readbin(out/"train.bin")
         count=len(np.unique(data["g"]))
+        lo=int(datetime(2025,1,1,tzinfo=timezone.utc).timestamp())
+        hi=int(datetime(2026,1,1,tzinfo=timezone.utc).timestamp())
+        target_2025=len(np.unique(data["g"][(data["t"]>=lo)&(data["t"]<hi)]))
         del data
-        return count,None
+        return count,None,target_2025
 
 def expansion_roster(db,root,batch_no,batch_size):
     root=Path(root); root.mkdir(parents=True,exist_ok=True)
@@ -317,17 +322,17 @@ def ensure_target_scale(cfg,db,raw_root):
     base=absolute("datasets/blitz_wdl_v2"); base.mkdir(parents=True,exist_ok=True)
     final=base/"final_train"
     if final.exists() and (final/"pack.json").exists():
-        count,_=probe_final_train(cfg,db)
-        if count>=target: return count
+        count,_,target_2025=probe_final_train(cfg,db)
+        if target_2025>=target: return count
         raise FileExistsError("existing final_train is below target; preserve it before rebuilding")
     roster_root=absolute("raw/cohort_extensions")
     state_path=roster_root/"expansion_state.json"
     state=json.loads(state_path.read_text()) if state_path.exists() else {"batches":[]}
     max_batches=int(cfg.get("max_expansion_batches",2))
-    count,promoted=probe_final_train(cfg,db)
-    print("effective full-2025 target games",count,"target",target,flush=True)
+    count,promoted,target_2025=probe_final_train(cfg,db)
+    print("usable target games by year",count,"total;",target_2025,"from 2025; 2025 target",target,flush=True)
     batch_no=max([int(x) for x in state.get("batches",[])] or [0])+1
-    while count<target and batch_no<=max_batches:
+    while target_2025<target and batch_no<=max_batches:
         batch_size=int(cfg.get("expansion_batch_size",1000))
         roster,names=expansion_roster(db,roster_root,batch_no,batch_size)
         if names<=0:
@@ -352,22 +357,29 @@ def ensure_target_scale(cfg,db,raw_root):
         state_path.write_text(json.dumps(state,indent=2)+"\n")
         build_history(db)
         build_proxy(db,"mixed_rating_proxy_v1",cfg["final_train_start"],cfg["final_train_end_exclusive"])
-        count,_=probe_final_train(cfg,db)
-        print("after expansion batch",batch_no,"usable_unique_games",count,"target",target,flush=True)
+        count,_,target_2025=probe_final_train(cfg,db)
+        print("after expansion batch",batch_no,"usable_2025_unique_games",target_2025,"target",target,
+              "all_years",count,flush=True)
         batch_no+=1
     if promoted is None:
         with tempfile.TemporaryDirectory(prefix=".scale-promote-",dir=base) as tmp:
             out=Path(tmp)/"final_train"
             pack(argparse.Namespace(db=str(db),out=out,pre=None,events=None,blocked=None,
-                rating_policy="mixed_rating_proxy_v1",target_split="full2025"))
-            count=len(np.unique(readbin(out/"train.bin")["g"]))
+                rating_policy="mixed_rating_proxy_v1",target_split="full2024_2025"))
+            data=readbin(out/"train.bin")
+            count=len(np.unique(data["g"]))
+            lo=int(datetime(2025,1,1,tzinfo=timezone.utc).timestamp())
+            hi=int(datetime(2026,1,1,tzinfo=timezone.utc).timestamp())
+            target_2025=len(np.unique(data["g"][(data["t"]>=lo)&(data["t"]<hi)]))
+            del data
             final.parent.mkdir(parents=True,exist_ok=True)
             shutil.move(str(out),str(final))
-    if count<target:
-        state["target_shortfall"]=target-count
+    if target_2025<target:
+        state["target_shortfall_2025"]=target-target_2025
         state["updated_at"]=datetime.now(timezone.utc).isoformat()
         state_path.write_text(json.dumps(state,indent=2)+"\n")
-        print("target still short after configured expansion batches",count,"of",target,flush=True)
+        print("2025 target still short after configured expansion batches",target_2025,"of",target,
+              "all_years",count,flush=True)
     return count
 
 def report_dataset(cfg):
@@ -385,7 +397,7 @@ def report_dataset(cfg):
     counts["successful_archive_months"]=c.execute("SELECT count(*) FROM archive_manifest WHERE status='downloaded'").fetchone()[0]
     counts["failed_or_permanent_archive_months"]=c.execute("SELECT count(*) FROM archive_manifest WHERE status IN ('error','permanent_410')").fetchone()[0]
     for label,policy,lo,hi in (("development_train","mixed_rating_proxy_v1",cfg["train_start"],cfg["train_end_exclusive"]),
-                              ("full_2025_train","mixed_rating_proxy_v1",cfg["final_train_start"],cfg["final_train_end_exclusive"]),
+                              ("full_2024_2025_train","mixed_rating_proxy_v1",cfg["final_train_start"],cfg["final_train_end_exclusive"]),
                               ("validation","lagged_both_v1",cfg["validation_start"],cfg["validation_end_exclusive"])):
         a,b=map(lambda v:int(datetime.fromisoformat(v.replace("Z","+00:00")).timestamp()),(lo,hi))
         counts[label+"_ready_views"]=c.execute("SELECT count(*) FROM dataset_samples WHERE policy=? AND status='ready' AND g IN (SELECT g FROM games WHERE start>=? AND start<?)",(policy,a,b)).fetchone()[0]
@@ -406,11 +418,34 @@ def report_dataset(cfg):
         if root.exists(): raw_bytes+=sum(f.stat().st_size for f in root.rglob("*") if f.is_file())
     counts["raw_archive_bytes"]=raw_bytes
     counts["dataset_pack_bytes"]=sum(f.stat().st_size for f in base.rglob("*") if f.is_file()) if base.exists() else 0
+    year_rows=[]
+    for label,path in (("development_train",base/"development"/"train"/"train.bin"),
+                       ("final_train",base/"final_train"/"train.bin")):
+        if path.exists() and path.stat().st_size:
+            for year,views,games,players in year_contributions(path):
+                year_rows.append((label,year,views,games,players))
+    if year_rows:
+        out_csv=absolute("reports/year-contributions.csv"); out_csv.parent.mkdir(parents=True,exist_ok=True)
+        with out_csv.open("w",newline="",encoding="utf-8") as f:
+            writer=csv.writer(f); writer.writerow(("split","target_year","views","unique_games","players")); writer.writerows(year_rows)
+        for label,year,views,games,players in year_rows:
+            counts[f"{label}_{year}_views"]=views
+            counts[f"{label}_{year}_unique_games"]=games
+            counts[f"{label}_{year}_players"]=players
     final_bin=base/"final_train"/"train.bin"
     if final_bin.exists() and final_bin.stat().st_size:
         counts["final_train_packed_unique_games"]=write_rating_distribution(
             final_bin,absolute("reports/rating-distribution.csv"))
-    counts["target_goal_met"]=counts.get("final_train_packed_unique_games",0)>=int(cfg["target_usable_games"])
+    counts["target_goal_met"]=counts.get("final_train_2025_unique_games",0)>=int(cfg["target_usable_games"])
+    test_report=absolute("reports/test-2026-tt-summary.json")
+    if test_report.exists():
+        test_info=json.loads(test_report.read_text())
+        counts["final_test_2026_tt_games"]=test_info.get("test",{}).get("unique_games",0)
+        counts["final_test_2026_tt_views"]=test_info.get("test",{}).get("views",0)
+        counts["seen_2026_tt_games"]=test_info.get("seen",{}).get("unique_games",0)
+        counts["final_test_events"]=test_info.get("events_total",0)
+    else:
+        counts["final_test_status"]="pending event-specific ingestion"
     summary={"dataset_version":cfg["dataset_version"],"seed":cfg["seed"],
              "target_usable_games":cfg["target_usable_games"],"counts":counts,"packs":packs,
              "built_at":datetime.now(timezone.utc).isoformat()}
@@ -420,12 +455,24 @@ def report_dataset(cfg):
     md=["# Dataset v2 summary","",f"Built at: {summary['built_at']}","",
         "| Measure | Count |","|---|---:|"]
     md.extend(f"| {k} | {v if v is not None else 'N/A'} |" for k,v in counts.items())
-    md.extend(["","Training uses `mixed_rating_proxy_v1`; validation uses `lagged_both_v1`.",
+    md.extend(["","Training uses `mixed_rating_proxy_v1`; validation and the 2026 Titled Tuesday test use `lagged_both_v1`.",
                "The mixed training proxy can have target-outcome-linked rating error; see the rating audit.",
-               "The 2026 final test is not collected in this dataset run. No formal GPU model training is performed."])
+               "No formal GPU model training is performed by this data build."])
     absolute("reports/dataset-v2-summary.md").write_text("\n".join(md)+"\n")
     print(json.dumps(summary,indent=2),flush=True)
     return summary
+
+def year_contributions(path):
+    data=readbin(path)
+    result=[]
+    for year,start,end in ((2024,"2024-01","2025-01"),(2025,"2025-01","2026-01")):
+        lo,hi=(int(datetime.fromisoformat(x+"-01T00:00:00+00:00").timestamp()) for x in (start,end))
+        mask=(data["t"]>=lo)&(data["t"]<hi)
+        if mask.any():
+            result.append((year,int(mask.sum()),int(len(np.unique(data["g"][mask]))),
+                           int(len(np.unique(data["pid"][mask])))))
+        else: result.append((year,0,0,0))
+    return result
 
 def write_rating_distribution(path,out_csv):
     data=readbin(path)
@@ -556,10 +603,9 @@ def run_all(cfg,shard_name):
         merge_index(pilot,db)
     print("collection shard",shard_name,"offset",shard["offset"],"limit",shard["limit"],
           "raw_root",raw,"core_index",db,flush=True)
-    for stage_name,years,warmup in (("download_2025","2025",False),
-                                    ("download_2024_history_needed","2024",True)):
+    for stage_name,years in (("download_2025","2025"),):
         write_stage_progress(raw,stage_name)
-        child=subprocess.Popen(collector_command(cfg,shard,years,warmup),cwd=ROOT)
+        child=subprocess.Popen(collector_command(cfg,shard,years),cwd=ROOT)
         while child.poll() is None: time.sleep(10)
         rc=child.wait()
         if rc:
@@ -588,16 +634,21 @@ def run_all(cfg,shard_name):
     supplement=absolute("raw/validation_tt/opponents")
     subprocess.run([sys.executable,"-u","-m","data_processing.tt_supplement",str(db),
                     str(events_path),str(supplement),"--max-archive-months",
-                    str(cfg.get("validation_history_max_archive_months",24))],cwd=ROOT,check=False)
+                    str(cfg.get("validation_history_max_archive_months",12)),
+                    "--min-archive-month",cfg.get("validation_history_min_archive_month","2025-01")],
+                    cwd=ROOT,check=False)
     write_stage_progress(raw,"rating_proxies")
     build_proxy(db,"lagged_both_v1",cfg["train_start"],cfg["train_end_exclusive"])
     build_proxy(db,"lagged_both_v1",cfg["validation_start"],cfg["validation_end_exclusive"])
     audit_proxy_error(db,cfg["train_start"],cfg["train_end_exclusive"],absolute("reports/ratings"))
     write_stage_progress(raw,"packing")
     build_dataset_packs(cfg)
+    verify_packs(cfg)
+    write_stage_progress(raw,"test_2026_titled_tuesday")
+    subprocess.run([sys.executable,"-u","-m","data_processing.test_2026_tt",
+                    "--config","configs/test_2026_tt.json"],cwd=ROOT,check=True)
     write_stage_progress(raw,"reporting")
     report_dataset(cfg)
-    verify_packs(cfg)
     write_stage_progress(raw,"complete")
     return 0
 

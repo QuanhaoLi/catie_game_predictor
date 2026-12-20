@@ -1,5 +1,5 @@
 
-1. Use `docs/Blitz_WDL_150K_v2.0.md` as the current data and experiment plan. It overrides conflicting v1.0 instructions. Preserve v1.0 as the original design history and model reference.
+1. Use `docs/Blitz_WDL_150K_v2.0.md` as the current data and experiment plan, plus later explicit user corrections recorded in `docs/dataset_pipeline.md`. The latest 2024 rule is to reuse existing 2024 data as targets/history, make no new 2024 archive requests, and fetch only 2025 for remaining or expanded core accounts. Preserve v1.0 as the original design history and model reference.
 2. Keep this checkout in local Git. Use the machine details in `docs/machine.md` only for the authorized server. Put `docs/machine.md` in `.gitignore`, preserve it, and never transfer it to Git or the remote project.
 3. Keep the remote project under `~/game_predictor`. The Miniconda installation and `predictor` environment belong inside that directory.
 4. The machine is in China. Use the Tsinghua mirror for Conda and PyPI packages. Use only the four Tesla V100 16 GB GPUs. The NVIDIA GeForce GTX 750 is prohibited; select V100s by GPU UUID because CUDA ordinal ordering differs from `nvidia-smi` on this host.

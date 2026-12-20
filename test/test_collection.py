@@ -83,21 +83,22 @@ class CollectionResumeTests(unittest.TestCase):
         def fake_get(path):
             calls.append(path)
             if path=="player/sample": return self.profile
-            if path=="player/sample/games/archives": return {"archives":self.archives["archives"][:1]}
+            if path=="player/sample/games/archives": return {"archives":[
+                "https://api.chess.com/pub/player/sample/games/2025/01"]}
             raise AssertionError(path)
         def fake_bytes(path):
             calls.append(path); raise collect.GoneError(path+" HTTP 410")
         with patch.object(collect,"get",fake_get),patch.object(collect,"get_bytes",fake_bytes):
             with collect.ArchiveWriter() as writer:
-                first=collect.fetch_months(self.row,self.root,"2024-01","2024-02",
-                    writer=writer,years=("2024",))
+                first=collect.fetch_months(self.row,self.root,"2025-01","2025-02",
+                    writer=writer,years=("2025",))
             with collect.ArchiveWriter() as writer:
-                second=collect.fetch_months(self.row,self.root,"2024-01","2024-02",
-                    writer=writer,years=("2024",))
+                second=collect.fetch_months(self.row,self.root,"2025-01","2025-02",
+                    writer=writer,years=("2025",))
         self.assertEqual(first[1],1); self.assertEqual(second[1],1)
-        self.assertEqual(calls.count("player/sample/games/2024/01"),1)
+        self.assertEqual(calls.count("player/sample/games/2025/01"),1)
         marker=json.loads((self.root/"1"/"index.json").read_text())
-        self.assertTrue(marker["months"]["2024-01"]["permanent"])
+        self.assertTrue(marker["months"]["2025-01"]["permanent"])
         self.assertEqual(marker["status"],"complete_with_410")
 
     def test_stable_ids_in_pilot_skip_duplicate_month_downloads(self):
@@ -110,43 +111,34 @@ class CollectionResumeTests(unittest.TestCase):
             result=collect.fetch_months(self.row,self.root,"2024-01","2026-01",known_player_ids={1})
         self.assertTrue(result[-1]); self.assertEqual(calls,["player/sample"])
 
-    def test_2025_stage_precedes_only_needed_2024_warmup(self):
-        calls=[]
-        def fake_get(path):
-            calls.append(path)
-            if path=="player/sample": return self.profile
-            if path=="player/sample/games/archives": return self.archives
-            raise AssertionError(path)
-        def stage1_bytes(path):
-            calls.append(path)
+    def test_existing_2024_cache_is_preserved_while_only_2025_is_selected(self):
+        import gzip
+        home=self.root/"1"; home.mkdir(parents=True)
+        cached_2024=gzip.compress(json.dumps({"schema":"compact_game_v2",
+            "games":[{"url":"existing-2024-game"}]}).encode())
+        (home/"2024-02.json.gz").write_bytes(cached_2024)
+        marker={"pid":1,"username":"sample","canonical_username":"sample",
+            "alias":"sample","lo":"2024-01","hi":"2026-01","status":"complete",
+            "available_months":["2024-02","2025-01","2025-02"],
+            "months":{"2024-02":{"sha256":collect.digest(cached_2024),"games":1,
+                "schema":"compact_game_v2"}}}
+        (home/"index.json").write_text(json.dumps(marker),encoding="utf-8")
+        requested=[]
+        def only_2025(path):
+            requested.append(path)
             if path.endswith("/2025/01"): return json.dumps({"games":[self.game(200,"2025-01")]}).encode()
             if path.endswith("/2025/02"): return json.dumps({"games":[self.game(201,"2025-02")]}).encode()
-            raise AssertionError("2024 must wait for the warmup stage")
-        with patch.object(collect,"get",fake_get),patch.object(collect,"get_bytes",stage1_bytes):
-            with collect.ArchiveWriter() as writer:
-                collect.fetch_months(self.row,self.root,"2024-01","2026-01",
-                    writer=writer,years=("2025",))
-        self.assertTrue(any(x.endswith("/2025/01") for x in calls))
-        self.assertFalse(any("/2024/" in x for x in calls))
-        archived=json.loads((self.root/"1"/"index.json").read_text())
-        self.assertIn("2024-02",archived["available_months"])
-
-        warmup_calls=[]
-        def only_december(path):
-            warmup_calls.append(path)
-            if path.endswith("/2024/02"):
-                games=[self.game(300+i,"2024-02") for i in range(15)]
-                return json.dumps({"games":games}).encode()
             raise AssertionError(path)
         with patch.object(collect,"get",side_effect=AssertionError("cached profile/archive index expected")),\
-             patch.object(collect,"get_bytes",only_december):
+             patch.object(collect,"get_bytes",only_2025):
             with collect.ArchiveWriter() as writer:
                 result=collect.fetch_months(self.row,self.root,"2024-01","2026-01",
-                    writer=writer,years=("2024",),warmup_needed=True,cached_info=archived)
+                    writer=writer,years=("2025",),cached_info=marker)
         self.assertEqual(result[1],0)
-        self.assertEqual(warmup_calls,["player/sample/games/2024/02"])
-        final=json.loads((self.root/"1"/"index.json").read_text())
-        self.assertEqual(final["warmup_months_needed"],["2024-02"])
+        self.assertEqual(requested,["player/sample/games/2025/01","player/sample/games/2025/02"])
+        final=json.loads((home/"index.json").read_text())
+        self.assertIn("2024-02",final["months"])
+        self.assertEqual((home/"2024-02.json.gz").read_bytes(),cached_2024)
 
     def test_exact_pilot_username_skips_profile_request(self):
         roster=Path(self.tmp.name)/"cohort.csv"
@@ -157,6 +149,14 @@ class CollectionResumeTests(unittest.TestCase):
                 "--known-player-ids",str(known)]),patch.object(collect,"get",side_effect=AssertionError("must skip")):
             collect.main()
         self.assertEqual(json.loads((self.root/"already_in_pilot.json").read_text())["sample"],1)
+
+    def test_cli_rejects_new_2024_download_requests(self):
+        roster=Path(self.tmp.name)/"cohort.csv"
+        roster.write_text("username,sources\nsample,TT\n",encoding="utf-8")
+        with patch.object(sys,"argv",["collect",str(roster),str(self.root),"--years","2024"]),\
+             patch.object(collect,"get",side_effect=AssertionError("must not call API")):
+            with self.assertRaises(SystemExit) as exc: collect.main()
+        self.assertEqual(exc.exception.code,2)
 
     def test_successful_http_request_has_no_fixed_sleep_and_requests_gzip(self):
         class Response:

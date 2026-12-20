@@ -1,0 +1,15 @@
+{
+  "dataset_version": "blitz_wdl_v2",
+  "events_file": "inputs/events_2026_titled_tuesday.csv",
+  "main_index": "indexes/games.sqlite",
+  "test_index": "indexes/test_2026_tt.sqlite",
+  "raw_root": "raw/test_2026_tt",
+  "output_root": "datasets/blitz_wdl_v2/final_test",
+  "test_start": "2026-01-01T00:00:00Z",
+  "test_end_exclusive": "2027-01-01T00:00:00Z",
+  "core_account_years": ["2026"],
+  "external_account_years": ["2025", "2026"],
+  "minimum_history_year": "2025-01",
+  "rating_policy": "lagged_both_v1",
+  "seen_event_ids": [31273148]
+}

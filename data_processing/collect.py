@@ -240,47 +240,16 @@ def _available_months(canonical,old,lo,hi):
         if lo<=ym<hi: found_months.add(ym)
     return sorted(found_months)
 
-def _valid_history_game(game):
-    try:
-        start=int(game.get("pgn_start",0)); finish=int(game["end_time"])
-        white=game["white"]; black=game["black"]
-        base=re.fullmatch(r"(\d+)(?:\+(\d+))?",str(game.get("time_control","")))
-        expected={"1-0":0,"1/2-1/2":1,"0-1":2}.get(game.get("pgn_result"))
-        wr,br=white.get("result"),black.get("result")
-        wloss={"checkmated","timeout","resigned","lose","abandoned"}
-        draw={"agreed","stalemate","repetition","insufficient","50move","timevsinsufficient"}
-        actual=0 if wr=="win" and br in wloss else 1 if wr in draw and br in draw else 2 if br=="win" and wr in wloss else -1
-        valid_names=(game.get("pgn_white")==white.get("username") and game.get("pgn_black")==black.get("username"))
-        rated=bool(game.get("rated"))
-        return (start>0 and start<finish and expected in (0,1,2) and actual==expected and valid_names
-            and base is not None and int(base[1])>0
-            and _rating(white.get("rating")) is not None and _rating(black.get("rating")) is not None,
-            rated)
-    except (KeyError,TypeError,ValueError): return False,False
-
-def _warmup_satisfied(games,earliest):
-    histories={}
-    rated=False
-    for game in games:
-        valid,is_rated=_valid_history_game(game)
-        try: finish=int(game.get("end_time",0))
-        except (TypeError,ValueError): continue
-        if not valid or finish>=earliest: continue
-        gid=game.get("url")
-        histories[gid]=game
-        if is_rated: rated=True
-    return len(histories)>=15 and rated
-
-def _load_cached_month(path):
-    return _doc_from_compact(path)["games"]
-
 def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
-                 years=("2025",),warmup_needed=False,cached_info=None):
+                 years=("2025",),cached_info=None):
     name=row["username"].strip().lower()
     old=dict(cached_info or {})
     if old:
         pid=int(old["pid"])
         canonical=str(old.get("canonical_username",old.get("username",name))).lower()
+    elif row.get("player_id") and row.get("canonical_username"):
+        pid=int(row["player_id"])
+        canonical=str(row["canonical_username"]).strip().lower()
     else:
         profile=get("player/"+quote(name,safe=""))
         pid=int(profile["player_id"]); canonical=str(profile["username"]).lower()
@@ -333,50 +302,12 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
             months[ym]={"error":"legacy cache conversion failed: "+str(exc)}
     record["months"]=months
 
-    selected=[]
-    if warmup_needed:
-        target_games=[]
-        for ym in avail:
-            if not ym.startswith("2025-"): continue
-            p=home/(ym+".json.gz")
-            if p.exists():
-                try: target_games.extend(_load_cached_month(p))
-                except (ValueError,KeyError,TypeError,EOFError): pass
-        valid_targets=[g for g in target_games if _valid_history_game(g)[0]]
-        if valid_targets:
-            earliest=min(int(g["pgn_start"]) for g in valid_targets)
-            history=[]
-            for ym in sorted((m for m in avail if m.startswith("2024-")),reverse=True):
-                if _warmup_satisfied(history,earliest): break
-                path=home/(ym+".json.gz"); meta=months.get(ym,{})
-                if meta.get("permanent") or meta.get("terminal"): continue
-                if path.exists() and meta.get("sha256") and digest(path.read_bytes())==meta["sha256"]:
-                    games=_load_cached_month(path); history.extend(games); selected.append(ym); continue
-                if path.exists() and meta.get("error") and meta.get("terminal"): continue
-                try:
-                    if path.exists() and not meta.get("sha256"):
-                        result=writer.submit(path,path.read_bytes(),already_gzip=True).result()
-                    else:
-                        body=get_bytes("player/"+quote(canonical,safe="")+"/games/"+ym.replace("-","/"))
-                        result=writer.submit(path,body).result()
-                    months[ym]=result
-                    history.extend(_load_cached_month(path)); selected.append(ym)
-                except GoneError as exc:
-                    months[ym]={"error":str(exc),"permanent":True}
-                    selected.append(ym)
-                except (ValueError,KeyError,TypeError,EOFError,OSError) as exc:
-                    months[ym]={"error":str(exc)}
-                    selected.append(ym)
-                record["months"]=months; record["retrieved"]=datetime.now(timezone.utc).isoformat()
-                atomic(marker,json.dumps(record,indent=2).encode())
-            record["warmup_months_needed"]=selected
-    else:
-        year_set=set(map(str,years))
-        selected=sorted(ym for ym in avail if ym[:4] in year_set)
-        if "2025" in year_set:
-            selected.sort(key=lambda ym:(0 if ym.startswith("2025-") else 1,ym))
-        elif "2024" in year_set:
-            selected.sort(reverse=True)
+    year_set=set(map(str,years))
+    if "2024" in year_set:
+        raise ValueError("2024 archive requests are disabled; reuse only existing cache")
+    selected=sorted(ym for ym in avail if ym[:4] in year_set)
+    if "2025" in year_set:
+        selected.sort(key=lambda ym:(0 if ym.startswith("2025-") else 1,ym))
 
     record["expected_months"]=len(selected)
     record["retrieved"]=datetime.now(timezone.utc).isoformat()
@@ -487,8 +418,6 @@ def main():
     p.add_argument("--limit",type=int,default=500); p.add_argument("--offset",type=int,default=0)
     p.add_argument("--known-player-ids",type=Path)
     p.add_argument("--years",default="2025",help="comma-separated archive years to fetch")
-    p.add_argument("--warmup-needed",action="store_true",
-                   help="fetch only as many recent 2024 months as early 2025 windows need")
     a=p.parse_args()
     if a.lo>=a.hi or a.limit<1 or a.offset<0: p.error("check dates or limit")
     a.root.mkdir(parents=True,exist_ok=True)
@@ -504,6 +433,8 @@ def main():
     ordered=full_order[a.offset:a.offset+a.limit]
     if not ordered: p.error("empty cohort shard")
     years=tuple(y.strip() for y in a.years.split(",") if y.strip())
+    if "2024" in years:
+        p.error("2024 archive downloads are disabled; only already-available 2024 cache may be reused")
     known_ids,known_names=_known_players(a.known_player_ids)
     cached_names=_cached_name_map(a.root)
     initial_network_accounts=sum(1 for u in ordered if u not in known_names and u not in cached_names)
@@ -512,7 +443,7 @@ def main():
     permanent=json.loads(permanent_path.read_text()) if permanent_path.exists() else {}
     unresolved=json.loads(unresolved_path.read_text()) if unresolved_path.exists() else {}
     known_aliases=json.loads(known_path.read_text()) if known_path.exists() else {}
-    stage="2024_history_warmup" if a.warmup_needed else "download_"+"_".join(years)
+    stage="download_"+"_".join(years)
     global API_PROGRESS_CALLBACK
     ids=set(); started=time.monotonic(); start_iso=datetime.now(timezone.utc).isoformat()
     processed=failed_accounts=skipped_cached=network_accounts=0
@@ -527,8 +458,7 @@ def main():
         if not force and now-last_progress<60: return
         elapsed=max(now-started,1e-6); pending=max(0,len(ordered)-processed)
         network_share=network_accounts/max(1,processed)
-        network_pending=(max(0,initial_network_accounts-network_accounts) if not a.warmup_needed
-                         else round(pending*network_share))
+        network_pending=max(0,initial_network_accounts-network_accounts)
         network_account_seconds=network_elapsed/max(1,network_accounts)
         eta=network_account_seconds*network_pending if network_accounts>=10 else None
         span=min(60.0,elapsed)
@@ -601,7 +531,7 @@ def main():
                     try:
                         (player_id,failed,account_rows,account_months,reused,downloaded,raw_size,known_pilot)=fetch_months(
                             rows[username],a.root,a.lo,a.hi,on_month,known_ids,writer,years,
-                            a.warmup_needed,cached_names.get(username))
+                            cached_names.get(username))
                         ids.add(player_id)
                         if known_pilot:
                             state="ALREADY_IN_PILOT"; known_aliases[username]=player_id; skipped_cached+=1
