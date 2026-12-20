@@ -43,4 +43,10 @@ rc=0
 for pid in "${pids[@]}"; do
     wait "$pid" || rc=1
 done
+if [[ "$rc" -eq 0 ]]; then
+    for mode in "${modes[@]}"; do
+        python -u -m test.score "$base/$mode/model.pt" "$valid" \
+          "$base/$mode/validation_scores" --device cpu
+    done
+fi
 exit "$rc"
