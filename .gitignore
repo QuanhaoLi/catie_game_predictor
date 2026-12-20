@@ -17,6 +17,7 @@ __pycache__/
 # Cached API responses are reproducible from the frozen, reviewed CSV rosters.
 /inputs/lists/*.json
 /inputs/lists/*_rounds/
+/inputs/pilot-500-player-ids.txt
 
 # Temporary files.
 *.tmp

@@ -1,6 +1,8 @@
-# Chess.com Blitz WDL predictor
+# Chess.com Blitz WDL predictor — v2.0
 
-Implementation of the experiment in `docs/Blitz_WDL_150K_v1.0.md`.
+Implementation of the full dataset plan in `docs/Blitz_WDL_150K_v2.0.md`.
+The original `docs/Blitz_WDL_150K_v1.0.md` remains as design history and the
+source for the unchanged 150K Transformer architecture and four weight modes.
 The source is split into the three project sections required by `docs/CODEX.md`:
 
 - `data_processing/`: collection, indexing, validation, and sample packing
@@ -9,6 +11,20 @@ The source is split into the three project sections required by `docs/CODEX.md`:
 
 The collector identifies itself as `BlitzWDL/1.0`. Set `CHESS_CONTACT` only
 when a public project contact has been supplied.
+
+The dataset pipeline uses `mixed_rating_proxy_v1` for training and
+`lagged_both_v1` for validation and the future final test. Training proxy
+ratings are audited against available lagged candidate histories; this audit is
+not ground truth for actual pre-game ratings. The 2026 final test is not
+collected by this dataset run.
+
+## Dataset build controls
+
+On the authorized machine, `run_dataset.sh` starts the resumable full build in
+the background. Use `status_dataset.sh` to read live progress, `resume_dataset.sh`
+after a paused collection, and `verify_dataset.sh` after packs are written.
+The run builds datasets and quality reports only; it does not start formal GPU
+training.
 
 ## Local offline check
 
