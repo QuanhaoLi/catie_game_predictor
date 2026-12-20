@@ -8,7 +8,7 @@ import sys
 import re
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime,timezone
 from pathlib import Path
 from collections import Counter,deque
 from urllib.parse import quote
@@ -16,6 +16,8 @@ from urllib.parse import quote
 from data_processing import collect
 from data_processing.collect import digest
 from data_processing.index_games import stamp
+
+UTC=timezone.utc
 
 def _stamp_month(month):
     year,mon=map(int,month.split("-"))
