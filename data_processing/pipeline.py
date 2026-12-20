@@ -550,10 +550,12 @@ def verify_packs(cfg):
             exp=np.asarray([pre[0]-pre[1],(pre[0]+pre[1])/2],dtype=np.float32)
             if not np.allclose(row["x"][15,:2],exp): raise ValueError("target rating feature mismatch "+str((g,pid)))
             for idx,hid in enumerate(row["hist"]):
-                h=db.execute("SELECT start,finish,jw,jb,yw,base,inc FROM games WHERE g=?",(int(hid),)).fetchone()
-                if h is None or h[1]>=target[0] or int(hid)==g:
+                h=db.execute("""SELECT z.start,z.finish,z.jw,z.jb,z.yw,z.base,z.inc,o.side
+                    FROM games z JOIN owners o ON o.g=z.g WHERE z.g=? AND o.pid=?""",
+                    (int(hid),pid)).fetchone()
+                if h is None or h[1]>=target[0] or int(hid)==g or h[7] not in (0,1):
                     raise ValueError("invalid historical source "+str((g,pid,hid)))
-                hm,ho,hy=(h[2],h[3],h[4]) if side==0 else (h[3],h[2],2-h[4])
+                hm,ho,hy=(h[2],h[3],h[4]) if h[7]==0 else (h[3],h[2],2-h[4])
                 hx=row["x"][idx]
                 if not np.allclose(hx[:2],[hm-ho,(hm+ho)/2]) or not np.array_equal(hx[2:5],np.eye(3,dtype=np.float32)[hy]) or not np.allclose(hx[5:7],[h[5],h[6]]):
                     raise ValueError("historical feature mismatch "+str((g,pid,hid)))
