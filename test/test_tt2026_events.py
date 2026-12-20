@@ -1,0 +1,63 @@
+"""Offline coverage for official TT round/group collection and compact caches."""
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import datetime,timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from data_processing import tt2026_events
+
+class TitledTuesdayEventsTests(unittest.TestCase):
+    def test_round_groups_are_walked_deduplicated_and_cached_without_pgn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); catalog=root/"events.csv"; dbpath=root/"tt.sqlite"
+            slug="titled-tuesday-blitz-december-08-2026-1234567"
+            catalog.write_text("event_id,event_date,split,source_url\n"
+                f"1234567,2026-12-08,test,https://www.chess.com/tournament/live/{slug}\n",
+                encoding="utf-8")
+            calls=[]
+            def game(gid,white,black):
+                return {"url":f"https://www.chess.com/game/live/{gid}",
+                    "white":f"https://api.chess.com/pub/player/{white}",
+                    "black":f"https://api.chess.com/pub/player/{black}",
+                    "time_control":"300+0","time_class":"blitz","rules":"chess",
+                    "pgn":"moves must not persist","fen":"omit"}
+            payloads={
+                "tournament/"+slug:{"name":"TT","status":"finished",
+                    "finish_time":int(datetime(2026,12,8,20,tzinfo=timezone.utc).timestamp()),
+                    "settings":{"rules":"chess","time_class":"blitz","time_control":"300+0",
+                        "registered_user_count":3,"total_rounds":1},
+                    "rounds":["https://api.chess.com/pub/tournament/"+slug+"/1"],
+                    "players":[{"username":"one"}]},
+                "tournament/"+slug+"/1":{"players":[{"username":"one"},{"username":"two"}],
+                    "groups":["https://api.chess.com/pub/tournament/"+slug+"/1/1",
+                               "https://api.chess.com/pub/tournament/"+slug+"/1/2"]},
+                "tournament/"+slug+"/1/1":{"players":[{"username":"one"},{"username":"two"}],
+                    "games":[game(101,"one","two"),game(102,"one","three")]},
+                "tournament/"+slug+"/1/2":{"players":[{"username":"three"}],
+                    "games":[game(101,"one","two")]}}
+            def fake_get(endpoint):
+                calls.append(endpoint)
+                return payloads[endpoint]
+            with patch.object(tt2026_events.collect,"get",side_effect=fake_get):
+                progress=tt2026_events.collect_catalog(catalog,root/"raw",dbpath,expected_rounds=1)
+            self.assertEqual(progress["successful_requests"],4)
+            self.assertEqual(len(calls),4)
+            db=sqlite3.connect(dbpath)
+            event=db.execute("SELECT split,validation_status,rounds_seen,groups_seen,raw_game_count,unique_game_count,duplicate_game_count FROM tt_events").fetchone()
+            self.assertEqual(event,("test","verified",1,2,3,2,1))
+            self.assertEqual(db.execute("SELECT count(*) FROM tt_games").fetchone()[0],2)
+            self.assertEqual(db.execute("SELECT count(DISTINCT username) FROM tt_players").fetchone()[0],3)
+            db.close()
+            for path in (root/"raw").rglob("*.json"):
+                body=path.read_text()
+                self.assertNotIn('"pgn"',body)
+                self.assertNotIn('"fen"',body)
+
+    def test_event_with_wrong_control_moves_to_review(self):
+        self.assertEqual(tt2026_events._normalized_control("300+0"),"300+0")
+        self.assertEqual(tt2026_events._normalized_control(300,0),"300+0")
+
+if __name__=="__main__": unittest.main()

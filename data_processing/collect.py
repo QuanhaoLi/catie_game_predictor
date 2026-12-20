@@ -241,7 +241,7 @@ def _available_months(canonical,old,lo,hi):
     return sorted(found_months)
 
 def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
-                 years=("2025",),cached_info=None):
+                 years=("2025",),cached_info=None,requested_months=None):
     name=row["username"].strip().lower()
     old=dict(cached_info or {})
     if old:
@@ -268,7 +268,8 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
         sources=row.get("sources",old.get("sources","")),
         cohort_batch=row.get("cohort_batch",old.get("cohort_batch","seed42")),
         lo=lo,hi=hi,available_months=avail,months=months,created_at=old.get("created_at",now),
-        status="downloading",expected_months=0,download_stage=",".join(years),retrieved=now)
+        status="downloading",expected_months=0,
+        download_stage="specific_months" if requested_months is not None else ",".join(years),retrieved=now)
     if writer is None: writer=ArchiveWriter(max_pending=3)
 
     # Convert any old full-response cache to the compact schema exactly once.
@@ -305,9 +306,19 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
     year_set=set(map(str,years))
     if "2024" in year_set:
         raise ValueError("2024 archive requests are disabled; reuse only existing cache")
-    selected=sorted(ym for ym in avail if ym[:4] in year_set)
-    if "2025" in year_set:
-        selected.sort(key=lambda ym:(0 if ym.startswith("2025-") else 1,ym))
+    if requested_months is not None:
+        requested={str(ym).strip() for ym in requested_months}
+        malformed=[ym for ym in requested if not re.fullmatch(r"\d{4}-\d{2}",ym)]
+        if malformed: raise ValueError("bad requested archive month: "+repr(sorted(malformed)))
+        if any(ym.startswith("2024-") for ym in requested):
+            raise ValueError("2024 archive requests are disabled; reuse only existing cache")
+        if any(not lo<=ym<hi for ym in requested):
+            raise ValueError("requested archive month outside snapshot range")
+        selected=sorted(requested.intersection(avail))
+    else:
+        selected=sorted(ym for ym in avail if ym[:4] in year_set)
+        if "2025" in year_set:
+            selected.sort(key=lambda ym:(0 if ym.startswith("2025-") else 1,ym))
 
     record["expected_months"]=len(selected)
     record["retrieved"]=datetime.now(timezone.utc).isoformat()
@@ -529,9 +540,16 @@ def main():
                     state="PERMANENT_410"; failed=1; failed_accounts+=1
                 else:
                     try:
+                        requested_months=None
+                        if rows[username].get("requested_months"):
+                            try: requested_months=json.loads(rows[username]["requested_months"])
+                            except json.JSONDecodeError as exc:
+                                raise ValueError("requested_months must be a JSON list for "+username) from exc
+                            if not isinstance(requested_months,list):
+                                raise ValueError("requested_months must be a JSON list for "+username)
                         (player_id,failed,account_rows,account_months,reused,downloaded,raw_size,known_pilot)=fetch_months(
                             rows[username],a.root,a.lo,a.hi,on_month,known_ids,writer,years,
-                            cached_names.get(username))
+                            cached_names.get(username),requested_months=requested_months)
                         ids.add(player_id)
                         if known_pilot:
                             state="ALREADY_IN_PILOT"; known_aliases[username]=player_id; skipped_cached+=1

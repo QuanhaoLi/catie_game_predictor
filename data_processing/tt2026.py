@@ -1,0 +1,205 @@
+"""Resumable, isolated 2026 Titled Tuesday dataset builder."""
+import argparse
+import fcntl
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime,timezone
+from pathlib import Path
+
+from data_processing.index_games import index
+from data_processing.pipeline import merge_index
+from data_processing.rating_history import build_history,build_proxy
+from data_processing.tt2026_events import collect_catalog,load_catalog
+from data_processing.tt2026_history import (
+    collect_planned_months,plan_backfill_queue,plan_initial_queue,
+    reconcile_queue,resolve_player_identities)
+from data_processing.tt2026_pack import build_outputs,build_target_master,verify_dataset
+
+UTC=timezone.utc
+ROOT=Path(__file__).resolve().parents[1]
+
+def absolute(path):
+    p=Path(path)
+    return p if p.is_absolute() else ROOT/p
+
+def load_config(path):
+    cfg=json.loads(absolute(path).read_text())
+    if cfg.get("dataset_version")!="tt2026_v1": raise ValueError("unsupported TT dataset version")
+    if cfg.get("download_new_2024_history",False): raise ValueError("new 2024 history downloads are prohibited")
+    if cfg.get("rating_policy")!="lagged_both_v1": raise ValueError("TT test requires lagged_both_v1")
+    return cfg
+
+def write_progress(cfg,stage,extra=None):
+    path=absolute("reports/tt2026/progress.json"); path.parent.mkdir(parents=True,exist_ok=True)
+    state=json.loads(path.read_text()) if path.exists() else {
+        "pipeline_version":"tt2026_v1","started_at":datetime.now(UTC).isoformat()}
+    state["current_stage"]=stage; state["updated_at"]=datetime.now(UTC).isoformat()
+    if extra: state.update(extra)
+    temp=path.with_suffix(".json.tmp"); temp.write_text(json.dumps(state,indent=2)+"\n"); temp.replace(path)
+    return state
+
+def progress_callback(cfg):
+    def update(data):
+        write_progress(cfg,data.get("current_stage","collect_events"),data)
+    return update
+
+def history_progress_callback(cfg):
+    def update(scope,data):
+        write_progress(cfg,"collect_history_"+scope,{"scope":scope,"collector_progress":data})
+    return update
+
+def index_test_history(cfg):
+    raw=absolute(cfg["raw_root"]); db=absolute(cfg["test_index"])
+    main=absolute(cfg["main_index"])
+    merge_index(main,db)
+    for scope in ("core","external"):
+        root=raw/scope; roster=raw/f"queue_{scope}.csv"
+        if roster.exists() and any(root.glob("*/index.json")):
+            index(root,db,append=True,complete_only=False,finalize=False,
+                cohort=roster,is_core_player=(scope=="core"))
+    build_history(db)
+
+def collect_queue(cfg):
+    result=collect_planned_months(absolute(cfg["test_index"]),absolute(cfg["raw_root"]),
+        progress_callback=history_progress_callback(cfg))
+    paused=[(scope,item.get("return_code")) for scope,item in result.items()
+        if item.get("status")=="paused"]
+    if paused:
+        write_progress(cfg,"collection_paused",{"paused_scopes":paused})
+        raise RuntimeError("TT archive collection paused; cached months are resumable")
+    return result
+
+def build_windows(cfg):
+    db=absolute(cfg["test_index"]); out=absolute(cfg["output_root"])
+    targets,labels,event_file=build_target_master(db,absolute(cfg["event_catalog"]),out)
+    build_history(db)
+    build_proxy(db,cfg["rating_policy"],"2026-01-01T00:00:00Z","2027-01-01T00:00:00Z",
+        events=str(event_file))
+    return targets,labels,event_file
+
+def training_job_active():
+    pid_file=absolute("logs/dataset-v2.pid")
+    if not pid_file.exists(): return False
+    try: pid=int(pid_file.read_text().strip())
+    except (ValueError,OSError): return False
+    try: os.kill(pid,0)
+    except ProcessLookupError: return False
+    except PermissionError: return True
+    cmd=Path(f"/proc/{pid}/cmdline")
+    try: return b"data_processing.pipeline" in cmd.read_bytes()
+    except OSError: return False
+
+def run_all(cfg,run_enabled=False,config_path=None):
+    if not run_enabled:
+        print("TT dataset build is gated. Re-run with --run after the training-set job is stopped.",flush=True)
+        return 2
+    if training_job_active():
+        raise RuntimeError("training-set pipeline is still active; wait for it to finish and stop before TT collection")
+    lock_path=absolute("runs/tt2026.lock"); lock_path.parent.mkdir(parents=True,exist_ok=True)
+    lock=open(lock_path,"a+")
+    try: fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: raise RuntimeError("TT dataset pipeline already running; use status")
+    cfg_path=absolute(config_path or "configs/tt2026.json")
+    raw=absolute(cfg["raw_root"]); db=absolute(cfg["test_index"])
+    raw.mkdir(parents=True,exist_ok=True)
+    seen_ids=cfg.get("seen_event_ids",())
+    review_ids=cfg.get("review_event_ids",())
+    excluded_ids=cfg.get("excluded_event_ids",())
+    events=load_catalog(absolute(cfg["event_catalog"]),seen_ids,review_ids,excluded_ids)
+    write_progress(cfg,"discover_events",{"total_events":len(events)})
+    event_progress=collect_catalog(absolute(cfg["event_catalog"]),raw,db,
+        cutoff_date=cfg["cutoff_date_utc"],expected_rounds=cfg["expected_rounds_per_event"],
+        progress_callback=progress_callback(cfg),seen_event_ids=seen_ids,
+        review_event_ids=review_ids,excluded_event_ids=excluded_ids)
+    write_progress(cfg,"merge_existing_history",{"event_progress":event_progress})
+    merge_index(absolute(cfg["main_index"]),db)
+    write_progress(cfg,"resolve_player_ids",{"total_players":len(event_progress)})
+    identities=resolve_player_identities(db,absolute(cfg["main_index"]),raw,
+        progress_callback=lambda data:write_progress(cfg,"resolve_player_ids",data))
+    write_progress(cfg,"plan_history",identities)
+    queue=plan_initial_queue(db,absolute(cfg["main_index"]),db,cfg["history_lower_bound"])
+    collection=collect_queue(cfg)
+    reconciled=reconcile_queue(db,raw)
+    write_progress(cfg,"index_target_months",{"initial_queue":queue,"collection":collection,
+        "queue_status_counts":reconciled})
+    index_test_history(cfg)
+    backfill_rounds=0
+    for backfill_rounds in range(1,25):
+        planned=plan_backfill_queue(db,db,raw,cfg["history_lower_bound"])
+        write_progress(cfg,"plan_history_backfill",{"backfill_round":backfill_rounds,**planned})
+        if not planned["backfill_months_added"]: break
+        collection=collect_queue(cfg)
+        reconciled=reconcile_queue(db,raw)
+        write_progress(cfg,"index_history_backfill",{"backfill_round":backfill_rounds,
+            "collection":collection,"queue_status_counts":reconciled})
+        index_test_history(cfg)
+    write_progress(cfg,"build_target_master")
+    targets,labels,event_file=build_windows(cfg)
+    write_progress(cfg,"pack_feature_only_samples",{"target_games":len(targets),"label_rows":len(labels)})
+    result=build_outputs(db,event_file,absolute(cfg["output_root"]),targets,labels,cfg_path)
+    write_progress(cfg,"verify_frozen_dataset",result)
+    quality=verify_dataset(absolute(cfg["output_root"]))
+    report={"dataset_version":cfg["dataset_version"],"event_count":len(events),
+        "identities":identities,"initial_queue":queue,"backfill_rounds":backfill_rounds,
+        "test_summary":result,"quality":quality,"built_at":datetime.now(UTC).isoformat()}
+    report_path=absolute("reports/tt2026/final-summary.json")
+    report_path.parent.mkdir(parents=True,exist_ok=True)
+    report_path.write_text(json.dumps(report,indent=2)+"\n")
+    write_progress(cfg,"complete",report)
+    print(json.dumps(report,indent=2),flush=True)
+    return 0
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("command",choices=("discover","collect-events","resolve-players",
+        "plan-history","collect-history","index-history","plan-backfill","build-windows",
+        "pack","verify","report","status","resume","all"))
+    parser.add_argument("--config",type=Path,default=Path("configs/tt2026.json"))
+    parser.add_argument("--run",action="store_true",help="explicitly allow API/data-building work")
+    args=parser.parse_args(); cfg=load_config(args.config)
+    if args.command=="status":
+        path=absolute("reports/tt2026/progress.json")
+        print(path.read_text() if path.exists() else json.dumps({"status":"not_started"}))
+        return 0
+    if args.command=="discover":
+        events=load_catalog(absolute(cfg["event_catalog"]),cfg.get("seen_event_ids",()),
+            cfg.get("review_event_ids",()),cfg.get("excluded_event_ids",()))
+        print(json.dumps({"dataset_version":cfg["dataset_version"],"events":len(events),
+            "statuses":{s:sum(e["split"]==s for e in events.values()) for s in ("test","seen","review","excluded")}},indent=2))
+        return 0
+    if args.command=="verify": print(verify_dataset(absolute(cfg["output_root"]))); return 0
+    if args.command=="report":
+        path=absolute(cfg["output_root"])/"reports"/"summary.json"
+        print(path.read_text()); return 0
+    if not args.run:
+        raise SystemExit("Read-only by default. Add --run only after the training-set job is stopped.")
+    if args.command in ("all","resume"):
+        return run_all(cfg,run_enabled=True,config_path=args.config)
+    if args.command=="collect-events":
+        return 0 if collect_catalog(absolute(cfg["event_catalog"]),absolute(cfg["raw_root"]),
+            absolute(cfg["test_index"]),cutoff_date=cfg["cutoff_date_utc"],
+            expected_rounds=cfg["expected_rounds_per_event"],
+            seen_event_ids=cfg.get("seen_event_ids",()),review_event_ids=cfg.get("review_event_ids",()),
+            excluded_event_ids=cfg.get("excluded_event_ids",()))["completed_events"] else 1
+    db=absolute(cfg["test_index"]); raw=absolute(cfg["raw_root"])
+    if args.command=="resolve-players":
+        print(resolve_player_identities(db,absolute(cfg["main_index"]),raw)); return 0
+    if args.command=="plan-history":
+        print(plan_initial_queue(db,absolute(cfg["main_index"]),db,cfg["history_lower_bound"])); return 0
+    if args.command=="collect-history":
+        print(collect_queue(cfg))
+        print(reconcile_queue(db,raw)); return 0
+    if args.command=="index-history": index_test_history(cfg); return 0
+    if args.command=="plan-backfill":
+        print(plan_backfill_queue(db,db,raw,cfg["history_lower_bound"])); return 0
+    if args.command in ("build-windows","pack"):
+        targets,labels,event_file=build_windows(cfg)
+        print(build_outputs(db,event_file,absolute(cfg["output_root"]),targets,labels,absolute(args.config)))
+        return 0
+    return 2
+
+if __name__=="__main__": raise SystemExit(main())

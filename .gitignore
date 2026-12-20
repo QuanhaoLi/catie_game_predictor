@@ -11,8 +11,10 @@ __pycache__/
 /raw/
 /indexes/
 /packs/
+/datasets/
 /runs/
 /logs/
+/reports/tt2026/progress.json
 
 # Cached API responses are reproducible from the frozen, reviewed CSV rosters.
 /inputs/lists/*.json

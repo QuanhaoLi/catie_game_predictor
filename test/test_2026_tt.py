@@ -10,6 +10,15 @@ from unittest.mock import patch
 from data_processing import test_2026_tt
 
 class FinalTestCatalogTests(unittest.TestCase):
+    def test_legacy_runner_is_gated_without_any_collection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config=Path(tmp)/"config.json"
+            config.write_text(json.dumps({"build_enabled":False}),encoding="utf-8")
+            with patch.object(test_2026_tt,"build_participant_rosters",
+                              side_effect=AssertionError("disabled test must not call APIs")):
+                result=test_2026_tt.build_test_dataset(config)
+        self.assertEqual(result["status"],"disabled")
+
     def test_event_roster_cache_keeps_only_names_and_round_urls(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)

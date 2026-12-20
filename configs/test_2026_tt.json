@@ -1,4 +1,5 @@
 {
+  "build_enabled": false,
   "dataset_version": "blitz_wdl_v2",
   "events_file": "inputs/events_2026_titled_tuesday.csv",
   "main_index": "indexes/games.sqlite",

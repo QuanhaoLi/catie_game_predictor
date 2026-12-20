@@ -92,7 +92,7 @@ def build_proxy(db_path,policy,start,end,events=None,commit_every=10000):
     if events:
         with open(events,encoding="utf-8-sig") as f:
             for r in csv.DictReader(f):
-                if r["split"] in ("valid","test","seen"):
+                if r["split"] in ("valid","test","seen","review"):
                     event_splits[int(r["g"])]=r["split"]
         if not event_splits:
             raise ValueError("event list has no target IDs")

@@ -181,6 +181,10 @@ def verify_test_pack(out):
 
 def build_test_dataset(cfg_path):
     cfg=json.loads(absolute(cfg_path).read_text())
+    if cfg.get("build_enabled") is False:
+        result={"status":"disabled","reason":"TT collection is gated until the training-set run is stopped"}
+        print(json.dumps(result),flush=True)
+        return result
     main_db=absolute(cfg["main_index"]); raw=absolute(cfg["raw_root"])
     events=load_events(absolute(cfg["events_file"]))
     people_file,people,roster_errors=build_participant_rosters(events,raw)

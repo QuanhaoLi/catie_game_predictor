@@ -52,27 +52,29 @@ GPU training.
 The final test split is 2026 Titled Tuesday. The frozen event catalog is in
 `inputs/events_2026_titled_tuesday.csv`; December 15 is marked `seen`. Test data
 uses a separate event-specific index and `lagged_both_v1` and must not enter
-development or final-training packs. Core test participants add only their
-2026 archives and reuse their already-indexed core history; external event
-participants add 2025 and 2026 archives for pregame history. No test path
-requests a 2024 archive.
+development or final-training packs. Core test participants reuse their
+already-indexed core history. The test queue requests each participant's target
+and intervening 2026 months, then backfills one earlier available month at a
+time only if a continuous 15-game window or lagged rating is missing. External
+participants backfill no earlier than 2025-01. Player-month requests are
+deduplicated by stable player ID. No test path requests a 2024 archive.
 
-The test builder resolves each tournament roster from its public tournament
-profile and round endpoints, then caches only participant names, round URLs,
-and roster counts. It maps each game to the frozen event ID from the tournament
-URL. A target must be a valid Standard Chess Blitz game, have an unambiguous
-player view and result, have no parse errors or metadata conflict, and belong
-to a catalog event in 2026. Compact archives omit moves, FEN, and TCN.
+The test builder validates each public tournament profile, walks all official
+round and group endpoints, unions group participants, and deduplicates game
+IDs. It caches only participant names, event/round/group URLs, game IDs, and
+necessary metadata; it does not persist PGN or FEN. Monthly player archives
+enrich target IDs with completed-game times, results, and ratings. A target
+must be Standard Chess Blitz with a valid result, time, identity, and no
+metadata conflict to produce a sample.
 
 The event catalog assigns 49 events to `test` and the previously inspected
-December 15 event to `seen`. The packer applies the normal continuous-history
-rules: 15 valid earlier games, no crossing a recorded gap, and valid
-`lagged_both_v1` pregame ratings for both players. The target result fields are
-masked. Incomplete event rosters are listed in the test summary. Final checks
-verify finite features, labels, 2026 target dates, zero target-result leakage,
-and disjoint `test`/`seen` game IDs. The output is written under
-`datasets/blitz_wdl_v2/final_test/`, with counts and roster status in
-`reports/test-2026-tt-summary.json`.
+December 15 event to `seen`. The packer applies the 15-game continuous-history
+rule and pregame `lagged_both_v1` ratings. It preserves single-view and zero-view
+target coverage, masks target results, and separates features from labels.
+Reports include event/month/round and double/single/zero-view coverage. Checks
+verify finite features, target dates, pregame rating sources, dual-view
+symmetry, and split disjointness. See [TT_2026_Test_Dataset.md](TT_2026_Test_Dataset.md)
+for the complete layout and command entry points.
 
 Use `status_dataset.sh` for live collection and stage progress, `resume_dataset.sh`
 to continue an interrupted run from manifests, and `verify_dataset.sh` after

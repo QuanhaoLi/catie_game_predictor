@@ -47,7 +47,7 @@ def pack(a):
             raise ValueError("event crosses splits")
     if a.blocked:
         import_csv(db,"blocked",a.blocked)
-    names=("valid","test","seen") if a.events else (
+    names=("valid","test","seen","review") if a.events else (
         ("train","blitz") if a.target_split=="both" else
         (("train",) if a.target_split in ("train","development","full2024_2025") else ("valid",)))
     streams={n:open(a.out/(n+".bin"),"wb") for n in names}
@@ -60,9 +60,10 @@ def pack(a):
              LEFT JOIN events e ON e.g=z.g
              LEFT JOIN pre p ON p.g=z.g AND p.pid=o.pid AND p.policy=?
              WHERE o.pid=? ORDER BY z.finish,z.g"""
-    for pid,lo,hi in db.execute("""SELECT s.pid,s.lo,s.hi FROM spans s
-        LEFT JOIN players p ON p.pid=s.pid
-        WHERE coalesce(p.is_core_player,1)=1 ORDER BY s.pid"""):
+    player_scope=("" if a.events else "WHERE coalesce(p.is_core_player,1)=1")
+    scope_sql=("SELECT s.pid,s.lo,s.hi FROM spans s LEFT JOIN players p ON p.pid=s.pid "+
+               player_scope+" ORDER BY s.pid")
+    for pid,lo,hi in db.execute(scope_sql):
         if not a.events and (stamp(lo)>LO or stamp(hi)<CUT):
             raise ValueError(("core coverage dates",pid,lo,hi))
         holes=[]
@@ -103,7 +104,7 @@ def pack(a):
             dest=None
             if a.events and eid is not None:
                 ok=(split=="valid" and VAL<=t<=end<CUT) or (
-                    split in ("test","seen") and CUT<=t<=end<END)
+                    split in ("test","seen","review") and CUT<=t<=end<END)
                 if not ok:
                     raise ValueError(("bad event date",eid,g))
                 dest=split

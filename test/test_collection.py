@@ -140,6 +140,28 @@ class CollectionResumeTests(unittest.TestCase):
         self.assertIn("2024-02",final["months"])
         self.assertEqual((home/"2024-02.json.gz").read_bytes(),cached_2024)
 
+    def test_exact_requested_months_can_be_collected_without_year_wide_fetch(self):
+        calls=[]
+        archived={"pid":1,"username":"sample","canonical_username":"sample",
+            "alias":"sample","lo":"2025-01","hi":"2027-01","status":"complete",
+            "available_months":["2025-12","2026-01","2026-03"],"months":{}}
+        def fake_bytes(path):
+            calls.append(path)
+            if path.endswith("/2026/01"):
+                return json.dumps({"games":[self.game(901,"2026-01")]}).encode()
+            raise AssertionError(path)
+        with patch.object(collect,"get",side_effect=AssertionError("cached profile/archive index expected")),\
+             patch.object(collect,"get_bytes",fake_bytes):
+            with collect.ArchiveWriter() as writer:
+                result=collect.fetch_months(self.row,self.root,"2025-01","2027-01",
+                    writer=writer,years=("2025",),cached_info=archived,
+                    requested_months=("2026-01","2026-02"))
+        self.assertEqual(result[1],0)
+        self.assertEqual(calls,["player/sample/games/2026/01"])
+        final=json.loads((self.root/"1"/"index.json").read_text())
+        self.assertIn("2026-01",final["months"])
+        self.assertNotIn("2026-02",final["months"])
+
     def test_exact_pilot_username_skips_profile_request(self):
         roster=Path(self.tmp.name)/"cohort.csv"
         roster.write_text("username,sources\nsample,TT\n",encoding="utf-8")
