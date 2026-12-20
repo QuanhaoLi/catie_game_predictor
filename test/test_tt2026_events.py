@@ -91,6 +91,28 @@ class TitledTuesdayEventsTests(unittest.TestCase):
                 self.assertNotIn('"pgn"',body)
                 self.assertNotIn('"fen"',body)
 
+    def test_missing_group_marks_event_for_review_without_stopping_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); catalog=root/"events.csv"; dbpath=root/"tt.sqlite"
+            slug="titled-tuesday-blitz-january-06-2026-6140433"
+            catalog.write_text("event_id,event_date,split,source_url\n"
+                f"6140433,2026-01-06,test,https://www.chess.com/tournament/live/{slug}\n",encoding="utf-8")
+            profile={"status":"finished","finish_time":int(datetime(2026,1,6,20,tzinfo=timezone.utc).timestamp()),
+                "settings":{"rules":"chess","time_class":"blitz","time_control":"300+0","total_rounds":1},
+                "rounds":["https://api.chess.com/pub/tournament/"+slug+"/1"],"players":[]}
+            def fake_get(endpoint):
+                if endpoint=="tournament/"+slug: return profile
+                if endpoint=="tournament/"+slug+"/1":
+                    return {"players":[],"groups":["https://api.chess.com/pub/tournament/"+slug+"/1/1"]}
+                if endpoint=="tournament/"+slug+"/1/1": raise ValueError("HTTP 404")
+                raise AssertionError(endpoint)
+            with patch.object(tt2026_events.collect,"get",side_effect=fake_get):
+                tt2026_events.collect_catalog(catalog,root/"raw",dbpath,expected_rounds=1)
+            db=sqlite3.connect(dbpath)
+            self.assertEqual(db.execute("SELECT split,validation_status FROM tt_events").fetchone(),("review","review"))
+            self.assertEqual(db.execute("SELECT status FROM tt_groups").fetchone()[0],"error")
+            db.close()
+
     def test_event_with_wrong_control_moves_to_review(self):
         self.assertEqual(tt2026_events._normalized_control("300+0"),"300+0")
         self.assertEqual(tt2026_events._normalized_control(300,0),"300+0")

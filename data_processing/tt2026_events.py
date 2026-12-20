@@ -335,6 +335,10 @@ def collect_catalog(catalog_path,raw_root,db_path,cutoff_date="2026-12-20",expec
                     (gid,eid,round_no,group_no,game["game_url"],game["white_username"],game["black_username"],
                      game["time_control"],game["time_class"],game["rules"],game["tournament_url"],
                      game.get("start_time"),game.get("end_time"),"group_api"))
+            if round_errors and status in ("test","seen"):
+                status="review"
+                validation_status="review"
+                flags.append("incomplete_round_or_group_data")
             with db:
                 db.execute("INSERT OR REPLACE INTO tt_events VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (eid,event["event_date"],event["slug"],event["source_url"],status,api_status,
