@@ -8,6 +8,12 @@ training targets; no new 2024 archive requests are made. Each account manifest
 records available months and fetched months. HTTP 410 is terminal; persistent
 HTTP 429 pauses with the successful month cache intact.
 
+For each player, sample generation starts at their earliest continuous valid
+history. The first 15 games provide context; each later game creates one
+stride-1 target. Windows cross month and year boundaries when the valid history
+is continuous. A missing or invalid segment resets that player's window, so
+players may contribute different amounts of history and samples.
+
 The PubAPI client keeps one HTTP session, asks for gzip transfer encoding, and
 uses no fixed delay after successful responses. It still sends one request at a
 time and backs off on transient errors or `Retry-After` after HTTP 429. Monthly
@@ -39,8 +45,9 @@ development training from existing 2024 targets plus 2025 January–October.
 Validation uses 2025 November–December with `lagged_both_v1`. Final retraining
 uses existing 2024 targets plus all of 2025. Targeted validation opponent
 history requests are restricted to 2025 months. It then builds stable game-level
-subset indexes and reports 2024 and 2025 contributions separately. It does not
-start formal GPU training.
+subset indexes and reports each year's unique target games, packed samples, and
+players separately for development and final training. It does not start formal
+GPU training.
 
 The final test split is 2026 Titled Tuesday. The frozen event catalog is in
 `inputs/events_2026_titled_tuesday.csv`; December 15 is marked `seen`. Test data
