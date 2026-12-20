@@ -1,0 +1,15 @@
+{
+  "dataset_version": "blitz_wdl_v2",
+  "seed": 42,
+  "pilot_index": "indexes/pilot-500-v2.sqlite",
+  "working_index": "indexes/pilot500-training.sqlite",
+  "output_root": "datasets/pilot500_40k",
+  "train_start": "2024-01-01T00:00:00Z",
+  "train_end_exclusive": "2025-11-01T00:00:00Z",
+  "validation_start": "2025-11-01T00:00:00Z",
+  "validation_end_exclusive": "2026-01-01T00:00:00Z",
+  "final_train_start": "2024-01-01T00:00:00Z",
+  "final_train_end_exclusive": "2026-01-01T00:00:00Z",
+  "rating_policy_train": "mixed_rating_proxy_v1",
+  "rating_policy_validation": "lagged_both_v1"
+}

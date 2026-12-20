@@ -9,17 +9,26 @@ from data_processing.pack import readbin
 
 CONT = [0,1,5,6]
 MODES = ("uniform","linear","exp","cut2300")
+MODEL_SPECS = {
+    "full": (64,4,256,3,151811),
+    "pilot_40k": (32,4,128,3,39043),
+}
+
 class WDL(nn.Module):
-    def __init__(self):
+    def __init__(self,model_size="full"):
         super().__init__()
-        self.proj = nn.Linear(7,64)
-        self.pos = nn.Parameter(torch.randn(1,16,64)*0.02)
+        if model_size not in MODEL_SPECS:
+            raise ValueError("unknown model size "+str(model_size))
+        width,heads,hidden,layers,_=MODEL_SPECS[model_size]
+        self.model_size=model_size
+        self.proj = nn.Linear(7,width)
+        self.pos = nn.Parameter(torch.randn(1,16,width)*0.02)
         self.blocks = nn.ModuleList([
-            nn.TransformerEncoderLayer(64,4,256,dropout=0.1,activation="gelu",
+            nn.TransformerEncoderLayer(width,heads,hidden,dropout=0.1,activation="gelu",
                                        batch_first=True,norm_first=True)
-            for _ in range(3)])
-        self.norm = nn.LayerNorm(64)
-        self.head = nn.Linear(64,3)
+            for _ in range(layers)])
+        self.norm = nn.LayerNorm(width)
+        self.head = nn.Linear(width,3)
     def forward(self,x):
         h = self.proj(x)+self.pos
         for layer in self.blocks:
@@ -110,10 +119,11 @@ def main(a):
     ess = w.sum()**2/(w@w)
     w = (w/w[active].mean()).astype("f4")
     mu,sd = moments(data)
-    model = WDL()
+    model = WDL(a.model_size)
     count = sum(p.numel() for p in model.parameters())
-    if count!=151811:
-        raise ValueError(count)
+    expected=MODEL_SPECS[a.model_size][-1]
+    if count!=expected:
+        raise ValueError((a.model_size,count,expected))
     init = hashlib.sha256(b"".join(t.numpy().tobytes() for t in model.state_dict().values())).hexdigest()
     model.to(device)
     opt = torch.optim.AdamW(model.parameters(),lr=3e-4,weight_decay=.01,foreach=False)
@@ -121,7 +131,7 @@ def main(a):
     steps = a.refit_steps if refit else a.epochs*math.ceil(len(data)/a.batch)
     check = math.ceil(high/a.batch)
     patience = 3*math.ceil(len(active)/a.batch)
-    meta = dict(mode=a.mode,seed=a.seed,init=init,params=count,active=len(active),N=len(data),
+    meta = dict(mode=a.mode,model_size=a.model_size,seed=a.seed,init=init,params=count,active=len(active),N=len(data),
                 ESS=float(ess),batch=a.batch,mu=mu.tolist(),sd=sd.tolist(),refit=refit)
     a.out.mkdir(parents=True,exist_ok=False)
     (a.out/"meta.json").write_text(json.dumps(meta,indent=2))
@@ -174,6 +184,7 @@ if __name__=="__main__":
     p.add_argument("--seed",default=42,type=int)
     p.add_argument("--batch",default=1024,type=int)
     p.add_argument("--epochs",default=20,type=int)
+    p.add_argument("--model-size",choices=tuple(MODEL_SPECS),default="full")
     m = p.add_mutually_exclusive_group(required=True)
     m.add_argument("--valid")
     m.add_argument("--refit-steps",type=int)
