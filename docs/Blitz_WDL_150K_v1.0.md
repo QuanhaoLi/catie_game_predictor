@@ -129,7 +129,7 @@ slug,source,expected,registered
 early-titled-tuesday-blitz-december-17-2024-5287647,TT,767,783
 arena-kings-3826681,ArenaKings,1425,1487
 50-blitz-3898581,Open5,1713,1746
-30-blitz-3907989,Open3,1033,1033
+30-blitz-3907989,Open3,998,1033
 ```
 
 `slug` 是赛事页面 URL 的最后一段。官方文档列出 `GET https://api.chess.com/pub/tournament/{slug}` 及 `players` 数组。**这四场旧赛事的接口完整性没有实测确认。** 使用可识别的 User-Agent。项目负责人选择不提供联系人邮箱，因此本次使用 `BlitzWDL/1.0`；若以后有公共项目联系方式，可通过 `CHESS_CONTACT` 附加。不可把访问令牌或账号密码放进该值。
