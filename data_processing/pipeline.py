@@ -34,11 +34,12 @@ def selected_shard(cfg,name):
             return shard
     raise ValueError("unknown cohort shard "+name)
 
-def collector_command(cfg,shard):
+def collector_command(cfg,shard,years="2025",warmup_needed=False):
     command=[sys.executable,"-u","-m","data_processing.collect",
             str(absolute(cfg["cohort_file"])),str(absolute(shard["raw_root"])),
             "--lo",cfg["archive_start"],"--hi",cfg["archive_end_exclusive"],
-            "--offset",str(shard["offset"]),"--limit",str(shard["limit"])]
+            "--offset",str(shard["offset"]),"--limit",str(shard["limit"]),"--years",years]
+    if warmup_needed: command.append("--warmup-needed")
     known=cfg.get("known_player_ids_file")
     if known:
         command.extend(("--known-player-ids",str(absolute(known))))
@@ -555,23 +556,20 @@ def run_all(cfg,shard_name):
         merge_index(pilot,db)
     print("collection shard",shard_name,"offset",shard["offset"],"limit",shard["limit"],
           "raw_root",raw,"core_index",db,flush=True)
-    child=subprocess.Popen(collector_command(cfg,shard),cwd=ROOT)
-    next_index=0.0
-    while child.poll() is None:
-        now=time.monotonic()
-        if now-next_index>=cfg.get("progress_interval_seconds",60) and any(raw.glob("*/index.json")):
-            write_stage_progress(raw,"indexing_complete_accounts")
-            index(raw,db,append=True,complete_only=True,finalize=False,cohort=absolute(cfg["cohort_file"]))
-            next_index=time.monotonic()
-        time.sleep(10)
-    rc=child.wait()
+    for stage_name,years,warmup in (("download_2025","2025",False),
+                                    ("download_2024_history_needed","2024",True)):
+        write_stage_progress(raw,stage_name)
+        child=subprocess.Popen(collector_command(cfg,shard,years,warmup),cwd=ROOT)
+        while child.poll() is None: time.sleep(10)
+        rc=child.wait()
+        if rc:
+            write_stage_progress(raw,"collection_paused",{"last_error":f"{stage_name} exit status {rc}"})
+            print(stage_name,"paused",rc,"; manifests are resumable",flush=True)
+            return rc
     if any(raw.glob("*/index.json")):
-        write_stage_progress(raw,"finalizing_index")
-        index(raw,db,append=True,complete_only=True,finalize=True,cohort=absolute(cfg["cohort_file"]))
-    if rc:
-        write_stage_progress(raw,"collection_paused",{"last_error":f"collector exit status {rc}"})
-        print("collection paused/incomplete",rc,"; resume_dataset.sh uses saved month manifests",flush=True)
-        return rc
+        write_stage_progress(raw,"indexing_compact_archives")
+        index(raw,db,append=db.exists(),complete_only=False,finalize=True,
+              cohort=absolute(cfg["cohort_file"]))
     while not pilot.exists():
         write_stage_progress(raw,"awaiting_pilot_index",
             {"last_error":"waiting for verified pilot index transfer; core archive collection is complete"})

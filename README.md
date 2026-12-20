@@ -24,7 +24,10 @@ On the authorized machine, `run_dataset.sh` starts the resumable full build in
 the background. Use `status_dataset.sh` to read live progress, `resume_dataset.sh`
 after a paused collection, and `verify_dataset.sh` after packs are written.
 The run builds datasets and quality reports only; it does not start formal GPU
-training.
+training. Archive requests stay serial, use a persistent gzip-enabled HTTP
+session, and do not add a delay after successful responses. The collector writes
+only compact Standard Blitz metadata; 2025 archives are fetched first, then
+recent 2024 months are added only when early windows need them.
 
 ## Local offline check
 

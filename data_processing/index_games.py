@@ -43,14 +43,20 @@ def parse(g, aliases):
     if int(wn in aliases) + int(bn in aliases) != 1:
         raise ValueError("ambiguous side")
     side = int(bn in aliases)
-    h = header(g.get("pgn") or "")
+    if "pgn_start" in g:
+        try: start=int(g.get("pgn_start") or 0)
+        except (TypeError,ValueError): start=0
+        h={"UTCDate":"","UTCTime":"","Result":g.get("pgn_result"),
+           "White":g.get("pgn_white"),"Black":g.get("pgn_black"),
+           "WhiteElo":g.get("pgn_white_elo"),"BlackElo":g.get("pgn_black_elo")}
+    else:
+        h = header(g.get("pgn") or "")
+        try:
+            dt = h["UTCDate"] + " " + h["UTCTime"]
+            start = calendar.timegm(datetime.strptime(dt, "%Y.%m.%d %H:%M:%S").timetuple())
+        except (KeyError,ValueError,OverflowError): start=0
     issues = []
-    try:
-        dt = h["UTCDate"] + " " + h["UTCTime"]
-        start = calendar.timegm(datetime.strptime(dt, "%Y.%m.%d %H:%M:%S").timetuple())
-        if not 0 < start < end:
-            raise ValueError()
-    except (KeyError,ValueError,OverflowError):
+    if not 0 < start < end:
         start = 0
         issues.append("clock")
     y = result(w.get("result"),b.get("result"))
@@ -60,7 +66,7 @@ def parse(g, aliases):
     base,inc = (int(ctl[1]),int(ctl[2] or 0)) if ctl else (0,0)
     if base < 1:
         issues.append("control")
-    if h.get("White","").lower()!=wn or h.get("Black","").lower()!=bn:
+    if str(h.get("White") or "").lower()!=wn or str(h.get("Black") or "").lower()!=bn:
         issues.append("identity")
     def rating(x):
         return int(x) if str(x).isdigit() and 0 < int(x) < 10000 else None
@@ -157,17 +163,17 @@ def index(root, dest, append=False, complete_only=True, finalize=True, cohort=No
                info.get("cohort_batch","seed42"),int(is_core_player),status,available[0] if available else None,
                available[-1] if available else None,completed,failed,info.get("created_at",now),
                info.get("retrieved",now)))
-        if db.execute("SELECT 1 FROM spans WHERE pid=?",(pid,)).fetchone():
-            already += 1
-            continue
+        existing_span=db.execute("SELECT 1 FROM spans WHERE pid=?",(pid,)).fetchone() is not None
+        if existing_span: already+=1
         aliases = {info["username"],info["alias"]}
         with db:
-            db.execute("INSERT INTO spans VALUES (?,?,?)",(pid,info["lo"],info["hi"]))
+            db.execute("INSERT OR IGNORE INTO spans VALUES (?,?,?)",(pid,info["lo"],info["hi"]))
             for ym, meta in sorted(info["months"].items()):
                 mstatus = "permanent_410" if meta.get("permanent") else (
                     "error" if "error" in meta else "downloaded")
-                db.execute("INSERT OR REPLACE INTO archive_manifest VALUES (?,?,?,?,?,?)",
-                           (pid,ym,mstatus,meta.get("sha256"),meta.get("games"),meta.get("error")))
+                previous=db.execute("SELECT sha256,status FROM archive_manifest WHERE pid=? AND ym=?",(pid,ym)).fetchone()
+                if previous and previous[0]==meta.get("sha256") and previous[1]==mstatus:
+                    continue
                 try:
                     if "error" in meta:
                         raise ValueError(meta["error"])
@@ -194,7 +200,12 @@ def index(root, dest, append=False, complete_only=True, finalize=True, cohort=No
                                 db.execute("UPDATE games SET conflict=1 WHERE g=?",(gid,))
                         db.execute("INSERT OR IGNORE INTO owners VALUES (?,?,?)",(pid,gid,side))
                         db.execute("INSERT OR IGNORE INTO archive_membership VALUES (?,?,?)",(pid,gid,ym))
+                    db.execute("INSERT OR REPLACE INTO archive_manifest VALUES (?,?,?,?,?,?)",
+                               (pid,ym,"downloaded",meta.get("sha256"),meta.get("games"),None))
+                    db.execute("DELETE FROM gaps WHERE pid=? AND ym=?",(pid,ym))
                 except (KeyError,TypeError,ValueError,OSError,EOFError,OverflowError) as e:
+                    db.execute("INSERT OR REPLACE INTO archive_manifest VALUES (?,?,?,?,?,?)",
+                               (pid,ym,mstatus,meta.get("sha256"),meta.get("games"),str(e)))
                     db.execute("INSERT OR REPLACE INTO gaps VALUES (?,?,?)",(pid,ym,str(e)))
         db.commit()
     db.execute("CREATE INDEX IF NOT EXISTS sides ON owners(g,side)")
