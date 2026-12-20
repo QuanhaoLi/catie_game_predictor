@@ -93,12 +93,23 @@ def training_job_active():
     try: return b"data_processing.pipeline" in cmd.read_bytes()
     except OSError: return False
 
+def training_set_ready(cfg):
+    summary_path=absolute("reports/dataset-v2-summary.json")
+    quality_path=absolute("reports/quality-v2.json")
+    if not summary_path.is_file() or not quality_path.is_file(): return False
+    try:
+        summary=json.loads(summary_path.read_text()); quality=json.loads(quality_path.read_text())
+    except (OSError,ValueError): return False
+    return bool(summary.get("counts",{}).get("target_goal_met")) and quality.get("status")=="PASS"
+
 def run_all(cfg,run_enabled=False,config_path=None):
     if not run_enabled:
         print("TT dataset build is gated. Re-run with --run after the training-set job is stopped.",flush=True)
         return 2
     if training_job_active():
         raise RuntimeError("training-set pipeline is still active; wait for it to finish and stop before TT collection")
+    if not training_set_ready(cfg):
+        raise RuntimeError("verified training-set summary is missing or target goal is not met; refusing TT collection")
     lock_path=absolute("runs/tt2026.lock"); lock_path.parent.mkdir(parents=True,exist_ok=True)
     lock=open(lock_path,"a+")
     try: fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)

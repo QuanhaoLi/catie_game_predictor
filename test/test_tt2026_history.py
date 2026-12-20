@@ -1,4 +1,5 @@
 """Offline tests for stable-ID month dedup and one-month history backfill."""
+import csv
 import json
 import sqlite3
 import tempfile
@@ -6,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from data_processing.tt2026_events import ensure_tables
-from data_processing.tt2026_history import plan_backfill_queue,plan_initial_queue
+from data_processing.tt2026_history import _queue_rosters,plan_backfill_queue,plan_initial_queue
 
 class TT2026HistoryQueueTests(unittest.TestCase):
     def make_catalog_db(self,path):
@@ -48,6 +49,12 @@ class TT2026HistoryQueueTests(unittest.TestCase):
             self.assertEqual([row[2:] for row in core],[(2026,1),(2026,2),(2026,3)])
             self.assertEqual([row[0] for row in external],["pid:2"]*3)
             self.assertEqual([row[2:] for row in external],[(2026,1),(2026,2),(2026,3)])
+            rosters=_queue_rosters(dbpath,root/"raw")
+            with rosters["core"]["roster"].open(encoding="utf-8") as f:
+                core_rows=list(csv.DictReader(f))
+            self.assertEqual(len(core_rows),1)
+            self.assertEqual(json.loads(core_rows[0]["requested_months"]),
+                ["2026-01","2026-02","2026-03"])
 
     def test_backfill_adds_only_the_nearest_earlier_available_month(self):
         with tempfile.TemporaryDirectory() as tmp:

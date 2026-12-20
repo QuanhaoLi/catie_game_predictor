@@ -161,6 +161,7 @@ def plan_initial_queue(events_db,main_db,queue_db,history_floor="2025-01"):
         "player_month_tasks":planned}
 
 def _queue_rosters(queue_db,raw_root):
+    raw_root=Path(raw_root); raw_root.mkdir(parents=True,exist_ok=True)
     db=sqlite3.connect(queue_db)
     rows=db.execute("""SELECT player_key,username,player_id,canonical_username,scope,
        year,month,event_ids,target_count FROM tt_archive_queue WHERE status IN ('planned','retry')
@@ -173,7 +174,7 @@ def _queue_rosters(queue_db,raw_root):
     db.close()
     outputs={}
     for scope in ("core","external"):
-        roster=Path(raw_root)/f"queue_{scope}.csv"
+        roster=raw_root/f"queue_{scope}.csv"
         entries=[(username,item) for (entry_scope,username),item in grouped.items() if entry_scope==scope]
         with roster.open("w",newline="",encoding="utf-8") as f:
             writer=csv.writer(f); writer.writerow(("username","player_id","canonical_username","sources","cohort_batch","requested_months"))

@@ -35,6 +35,7 @@ def _event_id_from_url(value):
 
 def build_target_master(db_path,events_path,output_root):
     db=sqlite3.connect(db_path)
+    name_map=_player_name_map(db)
     catalog={}
     with open(events_path,encoding="utf-8-sig",newline="") as f:
         for row in csv.DictReader(f): catalog[int(row["event_id"])]=row
@@ -71,6 +72,8 @@ def build_target_master(db_path,events_path,output_root):
             "round_number":int(round_no or 0),"group_number":int(group_no or 0),
             "split":effective_split,"status":status,"reason":";".join(reason) or None,
             "game_url":game_url,"white_username":white,"black_username":black,
+            "white_player_id":name_map.get(str(white or "").lower()),
+            "black_player_id":name_map.get(str(black or "").lower()),
             "start_time_utc":start,"end_time_utc":finish,"base_seconds":base,"increment_seconds":inc,
             "rules":"chess" if start is not None else api_rules,"time_class":"blitz" if start is not None else api_class,
             "rated":rated,"tournament_url":tour or api_tour,"api_event_validation":event_validation})
@@ -89,7 +92,7 @@ def build_target_master(db_path,events_path,output_root):
         writer=csv.writer(f); writer.writerow(("g","eid","split")); writer.writerows(event_rows)
     target_columns=("game_id","event_id","event_date","round_number","group_number","split",
         "status","reason","game_url","white_username","black_username","start_time_utc",
-        "end_time_utc","base_seconds","increment_seconds","rules","time_class","rated",
+        "white_player_id","black_player_id","end_time_utc","base_seconds","increment_seconds","rules","time_class","rated",
         "tournament_url","api_event_validation")
     label_columns=("game_id","event_id","split","white_result","black_result",
         "white_rating_post","black_rating_post","rated","label_validation_status")
@@ -141,7 +144,7 @@ def _split_pack(db_path,event_file,output_root):
                         sample_id=hashlib.sha256(f"tt2026_v1|{int(gid)}|{int(pid)}".encode()).hexdigest()[:24]
                         sample_rows.append({"sample_id":sample_id,"event_id":int(event_id),
                             "view_index":split_positions[split],
-                            "round_number":int(round_no or 0),"group_number":int(group_no or 0),
+                            "event_date":event_date,"round_number":int(round_no or 0),"group_number":int(group_no or 0),
                             "game_id":int(gid),"target_player_id":int(pid),
                             "target_opponent_id":int(opponent_id) if opponent_id is not None else None,
                             "perspective":"white" if int(side)==0 else "black",
@@ -164,7 +167,7 @@ def _split_pack(db_path,event_file,output_root):
             if count:
                 split_counts[split]["unique_games"]=len({x["game_id"] for x in sample_rows if x["split"]==split})
     db.close()
-    sample_columns=("sample_id","view_index","event_id","round_number","group_number","game_id",
+    sample_columns=("sample_id","view_index","event_id","event_date","round_number","group_number","game_id",
         "target_player_id","target_opponent_id","perspective","target_start_time",
         "player_rating_pre_proxy","opponent_rating_pre_proxy","player_rating_source_game_id",
         "opponent_rating_source_game_id","player_rating_source_end_time","opponent_rating_source_end_time",
@@ -218,6 +221,18 @@ def build_outputs(db_path,event_file,output_root,targets,labels,config_path=None
     reports=out/"reports"; reports.mkdir(parents=True,exist_ok=True)
     split_counts,samples=_split_pack(db_path,event_file,out)
     coverage=_coverage(targets,samples,out)
+    event_path=reports/"event_summary.csv"
+    if event_path.exists():
+        db=sqlite3.connect(db_path)
+        event_meta=pd.read_sql_query("""SELECT e.event_id,e.split,e.registered_players,e.total_rounds,
+          e.rounds_seen,e.groups_seen,e.raw_game_count,e.unique_game_count,e.duplicate_game_count,
+          e.validation_status,count(DISTINCT CASE WHEN p.source='game' THEN p.username END) AS actual_players
+          FROM tt_events e LEFT JOIN tt_players p ON p.event_id=e.event_id GROUP BY e.event_id""",db)
+        db.close()
+        event_summary=pd.read_csv(event_path)
+        event_meta=event_meta.rename(columns={"split":"catalog_split"})
+        event_summary=event_meta.merge(event_summary,on="event_id",how="left")
+        event_summary.to_csv(event_path,index=False)
     db=sqlite3.connect(db_path)
     for table,rel in (("tt_events","events.parquet"),("tt_rounds","rounds.parquet"),
                       ("tt_groups","groups.parquet"),("tt_players","players.parquet"),
@@ -232,6 +247,27 @@ def build_outputs(db_path,event_file,output_root,targets,labels,config_path=None
         "created_at":datetime.now(UTC).isoformat()}
     (out/"metadata"/"source_manifest.json").write_text(json.dumps(source_manifest,indent=2)+"\n")
     sample_frame=pd.DataFrame(samples)
+    for split in ("test","seen","review"):
+        subset_root=out/"subsets"/split; subset_root.mkdir(parents=True,exist_ok=True)
+        sf=sample_frame[sample_frame.split==split] if len(sample_frame) else pd.DataFrame(columns=(
+            "split","game_id","view_index","event_id","event_date","round_number"))
+        game_counts=sf.groupby("game_id").size() if len(sf) else pd.Series(dtype="int64")
+        dual_ids=set(map(int,game_counts[game_counts==2].index))
+        single_ids=set(map(int,game_counts[game_counts==1].index))
+        np.save(subset_root/"dual_view_indices.npy",
+            sf[sf.game_id.isin(dual_ids)].view_index.to_numpy(dtype="i8"),allow_pickle=False)
+        np.save(subset_root/"single_view_indices.npy",
+            sf[sf.game_id.isin(single_ids)].view_index.to_numpy(dtype="i8"),allow_pickle=False)
+        zero_ids=coverage[(coverage.split==split)&(coverage.views==0)].game_id
+        np.save(subset_root/"zero_view_game_ids.npy",zero_ids.to_numpy(dtype="i8"),allow_pickle=False)
+        if len(sf):
+            for kind,column,format_value in (("event","event_id",str),
+                                              ("month","event_date",lambda x:str(x)[:7]),
+                                              ("round","round_number",str)):
+                values=sf[column].map(format_value)
+                for value in sorted(values.unique()):
+                    np.save(subset_root/f"{kind}_{value}.npy",
+                        sf.loc[values==value,"view_index"].to_numpy(dtype="i8"),allow_pickle=False)
     if len(sample_frame):
         rating_bins=[0,2000,2200,2300,2400,2500,2600,2700,2800,2900,3000,3100,3200,10000]
         sample_frame["rating_bin"]=pd.cut(sample_frame["player_rating_pre_proxy"],
@@ -257,7 +293,8 @@ def build_outputs(db_path,event_file,output_root,targets,labels,config_path=None
         "splits":split_counts,"coverage":{"double_view_games":int((coverage.coverage=="double_view").sum()) if len(coverage) else 0,
             "single_view_games":int((coverage.coverage=="single_view").sum()) if len(coverage) else 0,
             "zero_view_games":int((coverage.coverage=="zero_view").sum()) if len(coverage) else 0,
-            "usable_views":len(samples)},
+            "usable_views":len(samples),
+            "unique_players":len({row["target_player_id"] for row in samples})},
         "built_at":datetime.now(UTC).isoformat()}
     (reports/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
     md=["# 2026 Titled Tuesday test dataset", "",f"Built at: {summary['built_at']}","",
