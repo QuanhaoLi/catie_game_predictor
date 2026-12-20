@@ -26,6 +26,25 @@ class TitledTuesdayEventsTests(unittest.TestCase):
         self.assertEqual(normalized["white_username"],"whitename")
         self.assertEqual(normalized["black_username"],"blackname")
 
+    def test_cached_legacy_group_is_repaired_without_an_api_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache=Path(tmp)/"group.json"
+            cache.write_text(json.dumps({"players":[{"username":"whitename"}],"games":[{
+                "game_id":7001,"game_url":"https://www.chess.com/live/game/7001",
+                "white_username":"{'rating': 2500, 'username': 'WhiteName'}",
+                "black_username":"{'rating': 2400, 'username': 'BlackName'}",
+                "time_control":"300+0","time_class":"blitz","rules":"chess",
+                "pgn":"must be removed","fen":"must be removed"}]}),encoding="utf-8")
+            progress={"cached_responses":0,"total_requests":0,"successful_requests":0,"failed_requests":0}
+            value=tt2026_events._cache_json(cache,
+                lambda: (_ for _ in ()).throw(AssertionError("cache should avoid API")),
+                progress,tt2026_events._sanitize_group)
+            self.assertEqual(value["games"][0]["white_username"],"whitename")
+            stored=cache.read_text()
+            self.assertNotIn("must be removed",stored)
+            self.assertNotIn("'rating': 2500",stored)
+            self.assertEqual(progress["total_requests"],0)
+
     def test_round_groups_are_walked_deduplicated_and_cached_without_pgn(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); catalog=root/"events.csv"; dbpath=root/"tt.sqlite"
