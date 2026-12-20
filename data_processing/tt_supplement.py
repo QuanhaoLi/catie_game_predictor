@@ -21,6 +21,9 @@ def game_id(game):
     return int(match.group(1)) if match else None
 
 def game_start(game):
+    if game.get("pgn_start") is not None:
+        try: return int(game["pgn_start"])
+        except (TypeError,ValueError): return 0
     pgn=game.get("pgn") or ""
     date=re.search(r'^\[UTCDate "([0-9.]+)"\]',pgn,re.M)
     clock=re.search(r'^\[UTCTime "([0-9:]+)"\]',pgn,re.M)
@@ -42,37 +45,44 @@ def own_post_rating(game,usernames):
 def cache_month(root,pid,ym,doc):
     home=Path(root)/str(pid); home.mkdir(parents=True,exist_ok=True)
     path=home/(ym+".json.gz")
-    blob=gzip.compress(json.dumps(doc,separators=(",",":" )).encode(),mtime=0)
+    compact,api_games=collect._compact_document(doc)
+    blob=gzip.compress(json.dumps(compact,separators=(",",":"),ensure_ascii=False).encode(),
+                       compresslevel=1,mtime=0)
     collect.atomic(path,blob)
-    return path,hashlib.sha256(blob).hexdigest()
+    return path,{"sha256":hashlib.sha256(blob).hexdigest(),"games":len(compact["games"]),
+                 "api_games":api_games,"schema":"compact_game_v2"},compact
 
 def read_or_download_month(root,pid,ym,url,manifest):
     home=Path(root)/str(pid); path=home/(ym+".json.gz")
     meta=manifest.setdefault("months",{}).get(ym,{})
     if meta.get("permanent"):
         return None,"permanent_410"
-    if path.exists() and meta.get("sha256"):
+    if path.exists():
         blob=path.read_bytes()
-        if hashlib.sha256(blob).hexdigest()==meta["sha256"]:
-            return json.loads(gzip.decompress(blob)),"reused"
-        manifest["months"][ym]={"error":"cached archive hash mismatch","terminal":True}
-        collect.atomic(home/"index.json",json.dumps(manifest,indent=2).encode())
-        return None,"hash_mismatch"
-    if path.exists() and not meta:
         try:
-            blob=path.read_bytes(); doc=json.loads(gzip.decompress(blob))
-            if isinstance(doc.get("games"),list):
-                manifest.setdefault("months",{})[ym]={"sha256":hashlib.sha256(blob).hexdigest(),
-                    "games":len(doc["games"]),"recovered":True}
+            stored=json.loads(gzip.decompress(blob))
+            intact=not meta.get("sha256") or hashlib.sha256(blob).hexdigest()==meta.get("sha256")
+            if intact and stored.get("schema")=="compact_game_v2" and isinstance(stored.get("games"),list):
+                if not meta.get("sha256"):
+                    manifest.setdefault("months",{})[ym]={"sha256":hashlib.sha256(blob).hexdigest(),
+                        "games":len(stored["games"]),"schema":"compact_game_v2","recovered":True}
+                    collect.atomic(home/"index.json",json.dumps(manifest,indent=2).encode())
+                return stored,"reused" if meta.get("sha256") else "recovered"
+            if intact and isinstance(stored.get("games"),list):
+                path,compacted,stored=cache_month(root,pid,ym,stored)
+                manifest.setdefault("months",{})[ym]={**compacted,"converted":True}
                 collect.atomic(home/"index.json",json.dumps(manifest,indent=2).encode())
-                return doc,"recovered"
+                return stored,"recovered"
         except (ValueError,KeyError,TypeError,EOFError):
             pass
+        manifest.setdefault("months",{})[ym]={"error":"cached archive hash mismatch or invalid JSON","terminal":True}
+        collect.atomic(home/"index.json",json.dumps(manifest,indent=2).encode())
+        return None,"hash_mismatch"
     try:
         doc=collect.get(url)
         if not isinstance(doc.get("games"),list): raise ValueError("missing games array")
-        path,sha=cache_month(root,pid,ym,doc)
-        manifest.setdefault("months",{})[ym]={"sha256":sha,"games":len(doc["games"])}
+        path,meta,doc=cache_month(root,pid,ym,doc)
+        manifest.setdefault("months",{})[ym]=meta
         manifest["retrieved_at"]=datetime.now(UTC).isoformat()
         collect.atomic(home/"index.json",json.dumps(manifest,indent=2).encode())
         return doc,"downloaded"
