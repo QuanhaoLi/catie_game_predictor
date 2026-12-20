@@ -180,6 +180,8 @@ python -m data_processing.diagnose indexes/pilot.sqlite | tee reports/rating-pil
 
 **先记录原始顺序和错误，再过滤。** 以下分成“可以跳过”和“必须断开”两种情况。这个区分决定了连续 15 盘是否可信。
 
+**月档案键不一定等于 UTC 完赛月份。** 本项目试抓中，65 条记录的档案文件月份与 PGN/`end_time` 的 UTC 月份不同，但 PGN 开局时间都早于完赛时间。保留它们的原始档案月份供审计；时间线使用 PGN `UTCDate`/`UTCTime` 作为开局、`end_time` 作为完赛，不因跨 UTC 月份而丢弃整月。
+
 | 情况 | 对序列的处理 |
 |---|---|
 | 已确认 Bullet、Rapid、Daily、Chess960 等 | 跳过，不破坏 Blitz 连续性 |
@@ -200,7 +202,7 @@ python -m data_processing.diagnose indexes/pilot.sqlite | tee reports/rating-pil
 | `time_control` | `180` → (180,0)，`180+1` → (180,1)，`300+3` → (300,3)。单位均为秒。无法解析的格式隔离 | 输入 |
 | `rated` | 布尔值，保留用于对比覆盖情况和评级审计 | 审计，不输入 |
 | PGN 头 `UTCDate`、`UTCTime` | 核实含义、时区与顺序后合成开局 UTC 时间。不能由双方起始钟数倒推 | 时间切分 |
-| `end_time` | 完赛 UTC 秒，要求开局早于完赛。月归档键由它确定 | 仅控制历史可见性 |
+| `end_time` | 完赛 UTC 秒，要求开局早于完赛。归档文件月份和 UTC 月份的差异只作审计 | 控制历史可见性及真实完赛顺序 |
 | `white.rating`、`black.rating`、PGN 等级分 | 分别保存为候选原值，依 1.5 独立核验。最终统一成 `rw`、`rb` | 只有已核验的赛前分参与建模 |
 | `white.result`、`black.result` 和 PGN `Result` | 双向交叉检查，先生成白方标签，再转本人视角 | 当局监督值或已完赛历史 |
 | `tournament`、赛事清单 | 精确匹配赛事 ID，核验完整性，避免按星期或时控猜测 | 分组，不输入 |
@@ -1032,6 +1034,7 @@ if __name__=="__main__":
 ```python
 """Turn frozen account-month snapshots into an auditable SQLite index."""
 import argparse, calendar, csv, gzip, json, re, sqlite3
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -1063,10 +1066,8 @@ def result(w,b):
         return 2
     return -1
 
-def parse(g, ym, aliases):
+def parse(g, aliases):
     end = int(g["end_time"])
-    if datetime.fromtimestamp(end,UTC).strftime("%Y-%m") != ym:
-        raise ValueError("month mismatch")
     m = re.search(r"/(?:game/live|live/game)/(\d+)/?$",urlsplit(g["url"]).path)
     if m is None:
         raise ValueError("unknown id")
@@ -1119,6 +1120,7 @@ def index(root, dest):
     CREATE TABLE blocked(g INTEGER PRIMARY KEY, reason TEXT);
     CREATE TABLE events(g INTEGER PRIMARY KEY, eid INT, split TEXT);
     """)
+    archive_month_diffs = Counter()
     for marker in sorted(root.glob("*/index.json")):
         info = json.loads(marker.read_text())
         pid = int(info["pid"])
@@ -1137,8 +1139,11 @@ def index(root, dest):
                         raise ValueError("unknown rules or time_class")
                     if game["rules"] != "chess" or game["time_class"] != "blitz":
                         continue
-                    side,row = parse(game,ym,aliases)
+                    side,row = parse(game,aliases)
                     gid = row[0]
+                    finish_month = datetime.fromtimestamp(row[4],UTC).strftime("%Y-%m")
+                    if finish_month != ym:
+                        archive_month_diffs[(ym,finish_month)] += 1
                     new = db.execute("INSERT OR IGNORE INTO games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",row)
                     if not new.rowcount:
                         prev = db.execute("SELECT * FROM games WHERE g=?",(gid,)).fetchone()
@@ -1155,6 +1160,7 @@ def index(root, dest):
     for table in ("spans","games","owners","gaps"):
         print(table,db.execute("SELECT count(*) FROM "+table).fetchone()[0])
     print("issues",db.execute("SELECT bad,conflict,count(*) FROM games GROUP BY 1,2").fetchall())
+    print("archive month differs from UTC finish",sum(archive_month_diffs.values()),sorted(archive_month_diffs.items()))
     db.close()
 
 def import_csv(db, table, path):

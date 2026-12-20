@@ -1,0 +1,5 @@
+{'total': 2872, 'header_eq_current_json': 2872, 'header_eq_prior_json': 52}
+json prior 2734 0.5128017556693489
+json current 2731 0.9838886854632003
+pgn prior 2734 0.5128017556693489
+pgn current 2731 0.9838886854632003

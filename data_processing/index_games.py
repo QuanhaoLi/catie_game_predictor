@@ -1,5 +1,6 @@
 """Turn frozen account-month snapshots into an auditable SQLite index."""
 import argparse, calendar, csv, gzip, json, re, sqlite3
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,10 +32,8 @@ def result(w,b):
         return 2
     return -1
 
-def parse(g, ym, aliases):
+def parse(g, aliases):
     end = int(g["end_time"])
-    if datetime.fromtimestamp(end,UTC).strftime("%Y-%m") != ym:
-        raise ValueError("month mismatch")
     m = re.search(r"/(?:game/live|live/game)/(\d+)/?$",urlsplit(g["url"]).path)
     if m is None:
         raise ValueError("unknown id")
@@ -75,6 +74,7 @@ def index(root, dest):
         raise FileExistsError(dest)
     if not any(root.glob("*/index.json")):
         raise ValueError("no account index")
+    archive_month_diffs = Counter()
     db = sqlite3.connect(dest)
     db.executescript("""
     CREATE TABLE games(g INTEGER PRIMARY KEY, wn TEXT, bn TEXT, start INT, finish INT,
@@ -105,8 +105,11 @@ def index(root, dest):
                         raise ValueError("unknown rules or time_class")
                     if game["rules"] != "chess" or game["time_class"] != "blitz":
                         continue
-                    side,row = parse(game,ym,aliases)
+                    side,row = parse(game,aliases)
                     gid = row[0]
+                    finish_month = datetime.fromtimestamp(row[4],UTC).strftime("%Y-%m")
+                    if finish_month != ym:
+                        archive_month_diffs[(ym,finish_month)] += 1
                     new = db.execute("INSERT OR IGNORE INTO games VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",row)
                     if not new.rowcount:
                         prev = db.execute("SELECT * FROM games WHERE g=?",(gid,)).fetchone()
@@ -123,6 +126,7 @@ def index(root, dest):
     for table in ("spans","games","owners","gaps"):
         print(table,db.execute("SELECT count(*) FROM "+table).fetchone()[0])
     print("issues",db.execute("SELECT bad,conflict,count(*) FROM games GROUP BY 1,2").fetchall())
+    print("archive month differs from UTC finish",sum(archive_month_diffs.values()),sorted(archive_month_diffs.items()))
     db.close()
 
 def import_csv(db, table, path):
