@@ -1,0 +1,27 @@
+{
+  "model_id": "B2",
+  "kind": "current-rating and time-control W/D/L logistic baseline",
+  "rating_policy_train": "mixed_rating_proxy_v1",
+  "rating_policy_eval": "lagged_both_v1",
+  "parameters": {
+    "a": 0.8849557666998292,
+    "b": -2.3232287301319885,
+    "extra": {
+      "mean": {
+        "weight": 0.40542042729187006,
+        "mu": 1409.2031520727273,
+        "sd": 672.8565467703681
+      },
+      "base": {
+        "weight": 0.012913303079645742,
+        "mu": 216.68520167311425,
+        "sd": 55.30551867829425
+      },
+      "inc": {
+        "weight": 0.017718788942644954,
+        "mu": 0.24869046756470678,
+        "sd": 0.6687434396253628
+      }
+    }
+  }
+}

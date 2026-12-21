@@ -1,0 +1,49 @@
+{
+  "experiment": "AR3 seed 42",
+  "queues_by_card": {
+    "A": [
+      "M15U",
+      "M10U",
+      "M5U",
+      "M0U",
+      "N15U",
+      "N10U",
+      "N5U",
+      "N0U"
+    ],
+    "B": [
+      "M15L",
+      "M10L",
+      "M5L",
+      "M0L",
+      "N15L",
+      "N10L",
+      "N5L",
+      "N0L"
+    ],
+    "C": [
+      "M15E",
+      "M10E",
+      "M5E",
+      "M0E",
+      "N15E",
+      "N10E",
+      "N5E",
+      "N0E"
+    ],
+    "D": [
+      "M15C",
+      "M10C",
+      "M5C",
+      "M0C",
+      "N15C",
+      "N10C",
+      "N5C",
+      "N0C"
+    ]
+  },
+  "config_pattern": "{series}_{history}_{weight}.json",
+  "output_root": "runs/ar3_seed42",
+  "log_root": "logs/ar3_seed42",
+  "report_root": "reports/ar3_seed42"
+}

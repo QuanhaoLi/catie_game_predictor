@@ -1,0 +1,20 @@
+{
+  "model_id": "B7",
+  "seed": 42,
+  "model": {
+    "kind": "mlp",
+    "input_features": 4,
+    "hidden": [
+      384,
+      384
+    ],
+    "activation": "GELU",
+    "dropout": 0.1,
+    "optimizer": "AdamW",
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "batch": 1024,
+    "max_epochs": 20,
+    "patience_epochs": 3
+  }
+}

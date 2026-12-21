@@ -1,0 +1,16 @@
+{
+  "model_id": "B5",
+  "seed": 42,
+  "model": {
+    "kind": "catboost",
+    "loss_function": "MultiClass",
+    "eval_metric": "MultiClass",
+    "iterations": 1000,
+    "depth": 6,
+    "learning_rate": 0.05,
+    "l2_leaf_reg": 5,
+    "early_stopping_rounds": 50,
+    "task_type": "GPU",
+    "thread_count": 8
+  }
+}

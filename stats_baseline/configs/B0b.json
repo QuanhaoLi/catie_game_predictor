@@ -1,0 +1,6 @@
+{
+  "model_id": "B0b",
+  "kind": "Elo 400 expected-score baseline",
+  "formula": "1 / (1 + 10 ** (-white_rating_difference / 400))",
+  "seed": 42
+}

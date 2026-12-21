@@ -1,0 +1,74 @@
+{
+  "experiment": "blitz_ar3_seed42",
+  "model_id": "M15C",
+  "series": "M",
+  "legacy_series": "T",
+  "history_length": 15,
+  "weight_code": "C",
+  "weight_mode": "cut2300",
+  "seed": 42,
+  "architecture": {
+    "name": "AR3 decoder-only causal Transformer",
+    "width": 64,
+    "layers": 3,
+    "heads": 4,
+    "ffn": 256,
+    "dropout": 0.1,
+    "parameters": 153731,
+    "tokens_per_history_game": [
+      "diff",
+      "mean",
+      "result"
+    ],
+    "target_tokens": [
+      "diff",
+      "mean"
+    ],
+    "position_table": [
+      1,
+      47,
+      64
+    ],
+    "causal_mask": true
+  },
+  "data": {
+    "train": "datasets/blitz_wdl_v2/development/train/train.bin",
+    "train_views": 5078912,
+    "selection_validation": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+    "validation_games": 7724,
+    "validation_views": 8993,
+    "training_rating_policy": "mixed_rating_proxy_v1",
+    "validation_rating_policy": "lagged_both_v1",
+    "continuous_features": [
+      "diff",
+      "mean"
+    ],
+    "excluded_features": [
+      "base_seconds",
+      "increment_seconds",
+      "color",
+      "player_id",
+      "event_id",
+      "timestamp",
+      "target_result"
+    ]
+  },
+  "training": {
+    "effective_batch_size": 1024,
+    "epochs": 20,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "early_stop_patience_passes": 3,
+    "validation_unit": "game_equal_log_loss",
+    "validation_frequency": "ceil(high_rating_views/effective_batch)",
+    "batch_policy": {
+      "name": "oom_backoff",
+      "max_probe_batch": 524288,
+      "min_micro_batch": 128,
+      "backoff_factor": 0.5,
+      "preserve_effective_batch": true
+    }
+  },
+  "output_dir": "runs/ar3_seed42/M15C",
+  "selection_checkpoint_metric": "game_equal_log_loss"
+}

@@ -1,0 +1,43 @@
+# Machine connection details are local-only.
+docs/machine.md
+/configs/machine/
+
+# Local environments and Python cache files.
+.venv/
+/miniconda3/
+.condarc
+__pycache__/
+*.py[cod]
+
+# Snapshot data and generated research artifacts.
+/raw/
+/indexes/
+/packs/
+/datasets/
+/runs/
+/logs/
+/reports/tt2026/progress.json
+/reports/**/*.parquet
+/reports/**/*_games.csv
+/reports/**/*_views.csv
+/reports/**/primary_games.csv
+/reports/draw_2025_event_map.csv
+/reports/environment-*.txt
+/reports/gpu.txt
+/reports/field-audit-*.md
+/reports/field_audit.csv
+/reports/rating-pilot-500.txt
+/reports/pilot-500-summary.md
+/reports/pilot-500-v2-preview.md
+/reports/pilot-500*.sha256
+/reports/ablation_seed42/run_results.json
+/inputs/roster_differences.csv
+
+# Cached API responses are reproducible from the frozen, reviewed CSV rosters.
+/inputs/lists/*.json
+/inputs/lists/*_rounds/
+/inputs/pilot-500-player-ids.txt
+
+# Temporary files.
+*.tmp
+.DS_Store

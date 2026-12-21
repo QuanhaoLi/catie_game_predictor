@@ -1,0 +1,7 @@
+{
+  "model_id": "B0a",
+  "kind": "higher-rated-player rule",
+  "input": "white rating difference",
+  "prediction": "higher-rated side wins; equal ratings predict draw",
+  "seed": 42
+}

@@ -1,0 +1,11 @@
+{
+  "model_id": "B1",
+  "kind": "symmetric W/D/L logistic baseline",
+  "rating_policy_train": "mixed_rating_proxy_v1",
+  "rating_policy_eval": "lagged_both_v1",
+  "parameters": {
+    "a": 0.8854644002513429,
+    "b": -2.246182414746922,
+    "extra": {}
+  }
+}

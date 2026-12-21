@@ -1,0 +1,54 @@
+{
+  "experiment": "blitz_wdl_legacy_transformer_seed42",
+  "model_id": "T5L",
+  "series": "T",
+  "legacy_series": "T",
+  "history_length": 5,
+  "weight_code": "L",
+  "weight_mode": "linear",
+  "seed": 42,
+  "architecture": {
+    "name": "legacy WDL Transformer",
+    "model_size": "full",
+    "width": 64,
+    "layers": 3,
+    "heads": 4,
+    "ffn": 256,
+    "dropout": 0.1,
+    "parameters": 151811,
+    "input_shape": [
+      16,
+      7
+    ]
+  },
+  "data": {
+    "train": "datasets/blitz_wdl_v2/development/train/train.bin",
+    "train_views": 5078912,
+    "selection_validation": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+    "validation_games": 7724,
+    "validation_views": 8993,
+    "training_rating_policy": "mixed_rating_proxy_v1",
+    "validation_rating_policy": "lagged_both_v1",
+    "feature_columns": [
+      0,
+      1,
+      5,
+      6
+    ]
+  },
+  "training": {
+    "effective_batch_size": 1024,
+    "epochs": 20,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "early_stop_patience_passes": 3,
+    "batch_policy": {
+      "name": "oom_backoff",
+      "max_probe_batch": 524288,
+      "min_micro_batch": 128,
+      "backoff_factor": 0.5,
+      "preserve_effective_batch": true
+    }
+  },
+  "output_dir": "runs/ablation_seed42/T5L"
+}

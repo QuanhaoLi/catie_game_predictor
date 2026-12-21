@@ -1,0 +1,19 @@
+{
+  "model_id": "B6",
+  "seed": 42,
+  "model": {
+    "kind": "xgboost",
+    "objective": "multi:softprob",
+    "num_class": 3,
+    "n_estimators": 1000,
+    "max_depth": 6,
+    "learning_rate": 0.05,
+    "subsample": 0.8,
+    "colsample_bytree": 1.0,
+    "reg_lambda": 5,
+    "tree_method": "hist",
+    "eval_metric": "mlogloss",
+    "early_stopping_rounds": 50,
+    "n_jobs": 8
+  }
+}

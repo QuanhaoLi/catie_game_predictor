@@ -1,0 +1,54 @@
+{
+  "experiment": "blitz_wdl_legacy_transformer_seed42",
+  "model_id": "P5U",
+  "series": "P",
+  "legacy_series": "P",
+  "history_length": 5,
+  "weight_code": "U",
+  "weight_mode": "uniform",
+  "seed": 42,
+  "architecture": {
+    "name": "legacy WDL Transformer",
+    "model_size": "pilot_40k",
+    "width": 32,
+    "layers": 3,
+    "heads": 4,
+    "ffn": 128,
+    "dropout": 0.1,
+    "parameters": 39043,
+    "input_shape": [
+      16,
+      7
+    ]
+  },
+  "data": {
+    "train": "datasets/pilot500_40k/development/train/train.bin",
+    "train_views": 820707,
+    "selection_validation": "datasets/pilot500_40k/development/validation/valid.bin",
+    "validation_games": 127,
+    "validation_views": 187,
+    "training_rating_policy": "mixed_rating_proxy_v1",
+    "validation_rating_policy": "lagged_both_v1",
+    "feature_columns": [
+      0,
+      1,
+      5,
+      6
+    ]
+  },
+  "training": {
+    "effective_batch_size": 512,
+    "epochs": 10,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "early_stop_patience_passes": 3,
+    "batch_policy": {
+      "name": "oom_backoff",
+      "max_probe_batch": 524288,
+      "min_micro_batch": 128,
+      "backoff_factor": 0.5,
+      "preserve_effective_batch": true
+    }
+  },
+  "output_dir": "runs/ablation_seed42/P5U"
+}

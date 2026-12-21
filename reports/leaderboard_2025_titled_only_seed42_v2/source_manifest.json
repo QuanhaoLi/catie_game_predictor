@@ -1,0 +1,23 @@
+{
+  "source_registry": "reports/leaderboard_2025_seed42_v5/model_registry.csv",
+  "source_validation": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+  "source_validation_sha256": "d385a2b4b308894bf80a6ee475e19eaf67be8006e508aa784f839a36801b763c",
+  "selected_event_ids": [
+    6003021,
+    6031699,
+    6051483,
+    6061169,
+    6081093,
+    6090497,
+    6100509,
+    6110589,
+    6130431
+  ],
+  "selected_scored_games": 7204,
+  "selected_views": 8462,
+  "models_reinferred": 0,
+  "rule_models_recomputed": [
+    "B0a",
+    "B0b"
+  ]
+}
