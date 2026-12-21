@@ -2,6 +2,7 @@
 
 Scored 32/32 models on the same 2025 TT validation pack: 7,724 games and 8,993 views.
 The 8 existing 15-game checkpoints were reused. The 24 new checkpoints are trained from scratch.
+Legacy name B3 maps to T0L; B0a, B0b, B1, and B2 are unchanged.
 No 2026 TT data is referenced.
 
 ## T · Log Loss
