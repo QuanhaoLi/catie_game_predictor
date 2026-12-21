@@ -312,6 +312,9 @@ The target and its 15 preceding games had to be rated standard 3+0 Blitz with no
 The mean absolute rating difference was 36.22 points. In 9,130 of 10,000 games, the players were less than 100 points apart. The higher-rated-player rule itself went from 67.91% accuracy on 2025 TT to 48.88% here, so the two accuracy figures reflect very different sets of pairings.
 
 ![Log Loss by ordinary Blitz rating band](assets/figures/regular_blitz_rating_bands.png)
+
+One possible explanation for the weaker ordinary-Blitz results overall is a dataset-composition mismatch. This evaluation has exactly 1,000 games in each rating band, while training follows the collected player/game mix; Transformers may be sensitive to that difference. I did not have time to test balanced training. The plot also shows `T15L` above `T0L` within all ten bands, so rating mix alone does not explain that history gap. A future experiment will fix the number of training examples per rating bucket and compare it with the current mix. This remains a hypothesis.
+
 <details>
 <summary>Ten rating bands · Log Loss, rating gaps and draw rates</summary>
 Each band contains 1,000 games. T15L had higher Log Loss than T0L in all ten bands. The last column uses the unrounded per-band scores, with positive values favoring T15L.

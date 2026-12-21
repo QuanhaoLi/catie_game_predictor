@@ -75,6 +75,8 @@ To replace that estimate, I would need to query each opponent's archive and find
 
 These results show that history can help on Titled Tuesday and hurt on ordinary 3+0. The comparisons use one seed. Since each history includes opponent strength as well as results, they do not isolate winning streaks as a cause.
 
+Dataset composition may also matter. The ordinary sample has exactly 1,000 games in each rating band, while training follows the collected player/game mix. Transformers may be sensitive to that difference, but I did not have time to test it. A future experiment will fix the number of training examples per rating band; the current results do not establish that composition explains the loss gap.
+
 See [RESULTS.md](RESULTS.md) for all leaderboards, rating-band analysis, history gains, architecture comparisons and figures.
 
 ## Data collection
