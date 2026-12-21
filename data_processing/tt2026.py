@@ -39,8 +39,70 @@ def write_progress(cfg,stage,extra=None):
         "pipeline_version":"tt2026_v1","started_at":datetime.now(UTC).isoformat()}
     state["current_stage"]=stage; state["updated_at"]=datetime.now(UTC).isoformat()
     if extra: state.update(extra)
-    temp=path.with_suffix(".json.tmp"); temp.write_text(json.dumps(state,indent=2)+"\n"); temp.replace(path)
+    temp=path.with_suffix(".json.tmp"); temp.write_text(json.dumps(state,indent=2,default=str)+"\n"); temp.replace(path)
     return state
+
+def _has_indexed_main(db_path):
+    db_path=Path(db_path)
+    if not db_path.is_file(): return False
+    db=sqlite3.connect(db_path.resolve().as_uri()+"?mode=ro",uri=True)
+    try:
+        tables={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type=?",("table",))}
+        if not {"games","players","owners"}.issubset(tables): return False
+        return bool(db.execute("SELECT 1 FROM games LIMIT 1").fetchone()
+                    and db.execute("SELECT 1 FROM players LIMIT 1").fetchone())
+    finally: db.close()
+
+def _existing_event_identities(db_path,expected_events,expected_rounds):
+    if not _has_indexed_main(db_path): return None
+    db=sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro",uri=True)
+    try:
+        tables={row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type=?",("table",))}
+        needed={"tt_events","tt_rounds","tt_groups","tt_games","tt_player_identities"}
+        if not needed.issubset(tables): return None
+        event_count=db.execute("SELECT count(*) FROM tt_events").fetchone()[0]
+        round_count=db.execute("SELECT count(*) FROM tt_rounds").fetchone()[0]
+        group_count=db.execute("SELECT count(*) FROM tt_groups").fetchone()[0]
+        game_count=db.execute("SELECT count(*) FROM tt_games").fetchone()[0]
+        if event_count!=expected_events or round_count!=expected_events*expected_rounds:
+            return None
+        if group_count<round_count or not game_count: return None
+        names=set()
+        for white,black in db.execute("""SELECT t.white_username,t.black_username FROM tt_games t
+            JOIN tt_events e ON e.event_id=t.event_id WHERE e.split!='excluded'"""):
+            names.update(str(name).strip().lower() for name in (white,black) if name)
+        identities=db.execute("SELECT username,status FROM tt_player_identities").fetchall()
+        identity_map={str(name).lower():status for name,status in identities}
+        if len(identity_map)!=len(names) or not names.issubset(identity_map): return None
+        if any(identity_map[name] not in ("resolved","permanent") for name in names): return None
+        return {"completed_events":event_count,"completed_rounds":round_count,
+                "completed_groups":group_count,"completed_games":game_count,
+                "participants":len(names),"resolved":len(names),
+                "failed":sum(identity_map[name]=="permanent" for name in names),
+                "reused_existing_metadata":True}
+    finally: db.close()
+
+def _completed_archive_collection(raw_root):
+    result={}
+    for scope in ("core","external"):
+        root=Path(raw_root)/scope
+        path=root/"progress.json"
+        try: state=json.loads(path.read_text())
+        except (OSError,ValueError): return None
+        selected=int(state.get("selected_shard_accounts",-1))
+        completed=int(state.get("completed_accounts",-1))
+        pending=int(state.get("pending_accounts",-1))
+        expected=int(state.get("expected_archive_months",-1))
+        downloaded=int(state.get("downloaded_archive_months",-1))
+        failed=int(state.get("failed_archive_months",0))
+        manifests=len(list(root.glob("*/index.json")))
+        if (selected<0 or completed!=selected or pending!=0 or state.get("failed_accounts",0)
+            or downloaded+failed!=expected or manifests!=selected):
+            return None
+        result[scope]={"status":"complete","resumed_from_compact_manifests":True,
+            "players":selected,"downloaded_archive_months":downloaded,
+            "failed_archive_months":failed,"successful_requests":state.get("successful_requests")}
+    return result
 
 def progress_callback(cfg):
     def update(data):
@@ -55,7 +117,7 @@ def history_progress_callback(cfg):
 def index_test_history(cfg):
     raw=absolute(cfg["raw_root"]); db=absolute(cfg["test_index"])
     main=absolute(cfg["main_index"])
-    merge_index(main,db)
+    if not _has_indexed_main(db): merge_index(main,db)
     for scope in ("core","external"):
         root=raw/scope; roster=raw/f"queue_{scope}.csv"
         if roster.exists() and any(root.glob("*/index.json")):
@@ -121,19 +183,30 @@ def run_all(cfg,run_enabled=False,config_path=None):
     review_ids=cfg.get("review_event_ids",())
     excluded_ids=cfg.get("excluded_event_ids",())
     events=load_catalog(absolute(cfg["event_catalog"]),seen_ids,review_ids,excluded_ids)
-    write_progress(cfg,"discover_events",{"total_events":len(events)})
-    event_progress=collect_catalog(absolute(cfg["event_catalog"]),raw,db,
-        cutoff_date=cfg["cutoff_date_utc"],expected_rounds=cfg["expected_rounds_per_event"],
-        progress_callback=progress_callback(cfg),seen_event_ids=seen_ids,
-        review_event_ids=review_ids,excluded_event_ids=excluded_ids)
-    write_progress(cfg,"merge_existing_history",{"event_progress":event_progress})
-    merge_index(absolute(cfg["main_index"]),db)
-    write_progress(cfg,"resolve_player_ids",{"total_players":len(event_progress)})
-    identities=resolve_player_identities(db,absolute(cfg["main_index"]),raw,
-        progress_callback=lambda data:write_progress(cfg,"resolve_player_ids",data))
-    write_progress(cfg,"plan_history",identities)
+    event_progress=_existing_event_identities(db,len(events),cfg["expected_rounds_per_event"])
+    if event_progress is not None:
+        # This path resumes after archive download from the complete sanitized
+        # index; it avoids repeating cached profile, round, group, and identity work.
+        write_progress(cfg,"resume_existing_event_metadata",event_progress)
+    else:
+        write_progress(cfg,"discover_events",{"total_events":len(events)})
+        event_progress=collect_catalog(absolute(cfg["event_catalog"]),raw,db,
+            cutoff_date=cfg["cutoff_date_utc"],expected_rounds=cfg["expected_rounds_per_event"],
+            progress_callback=progress_callback(cfg),seen_event_ids=seen_ids,
+            review_event_ids=review_ids,excluded_event_ids=excluded_ids)
+        write_progress(cfg,"merge_existing_history",{"event_progress":event_progress})
+        if not _has_indexed_main(db): merge_index(absolute(cfg["main_index"]),db)
+        write_progress(cfg,"resolve_player_ids",{"total_players":len(event_progress)})
+        identities=resolve_player_identities(db,absolute(cfg["main_index"]),raw,
+            progress_callback=lambda data:write_progress(cfg,"resolve_player_ids",data))
+        event_progress={**event_progress,"identity_resolution":identities}
+        write_progress(cfg,"plan_history",event_progress)
     queue=plan_initial_queue(db,absolute(cfg["main_index"]),db,cfg["history_lower_bound"])
-    collection=collect_queue(cfg)
+    collection=_completed_archive_collection(raw)
+    if collection is None:
+        collection=collect_queue(cfg)
+    else:
+        write_progress(cfg,"resume_completed_archive_collection",{"collection":collection})
     reconciled=reconcile_queue(db,raw)
     write_progress(cfg,"index_target_months",{"initial_queue":queue,"collection":collection,
         "queue_status_counts":reconciled})
@@ -159,7 +232,7 @@ def run_all(cfg,run_enabled=False,config_path=None):
         "test_summary":result,"quality":quality,"built_at":datetime.now(UTC).isoformat()}
     report_path=absolute("reports/tt2026/final-summary.json")
     report_path.parent.mkdir(parents=True,exist_ok=True)
-    report_path.write_text(json.dumps(report,indent=2)+"\n")
+    report_path.write_text(json.dumps(report,indent=2,default=str)+"\n")
     write_progress(cfg,"complete",report)
     print(json.dumps(report,indent=2),flush=True)
     return 0
