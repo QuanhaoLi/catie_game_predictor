@@ -172,7 +172,7 @@ def build_leaderboard():
     for row in probability:
         if row["log_loss"] is None or row["brier"] is None:
             raise ValueError(f"missing probability metrics for {row['model_id']}")
-        if (row["games"],row["views"],row["dual_games"])!=(VALID_GAMES,VALID_VIEWS,DUAL):
+        if (row["games"],row["views"],row["dual_games"])!=(GAMES,VIEWS,DUAL):
             raise ValueError(f"wrong validation denominator for {row['model_id']}")
     expected_ll={"B2":0.802260,"T0U":0.797737,"T15L":0.794835}
     by_id={r["model_id"]:r for r in probability}
