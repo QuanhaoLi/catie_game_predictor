@@ -175,6 +175,12 @@ def build_leaderboard():
             raise ValueError(f"missing probability metrics for {row['model_id']}")
         if (row["games"],row["views"],row["dual_games"])!=(VALID_GAMES,VALID_VIEWS,DUAL):
             raise ValueError(f"wrong validation denominator for {row['model_id']}")
+    expected_ll={"B2":0.802260,"T0U":0.797737,"T15L":0.794835}
+    by_id={r["model_id"]:r for r in probability}
+    for model,expected in expected_ll.items():
+        actual=by_id[model]["log_loss"]
+        if abs(actual-expected)>1e-6:
+            raise ValueError(f"{model} Log Loss {actual:.12f} is outside the 1e-6 reference tolerance around {expected:.6f}")
     probability.sort(key=lambda r:(r["log_loss"],r["brier"],r["model_id"]))
     for rank,row in enumerate(probability,1): row["rank"]=rank
     rules=[r for r in rows if r["model_id"] in RULE_BASELINES]

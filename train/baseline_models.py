@@ -138,6 +138,7 @@ def fit_model(model_id,device="cpu"):
         (out/"meta.json").write_text(json.dumps(base_meta,indent=2)+"\n")
     print("START",model_id,"device",device,flush=True)
     if model_id=="B4":
+        from sklearn import __version__ as sklearn_version
         from sklearn.ensemble import RandomForestClassifier
         from joblib import dump,load
         model_path=out/"model.joblib"
@@ -151,9 +152,11 @@ def fit_model(model_id,device="cpu"):
             (out/"progress.json").write_text(json.dumps({"trees":model.n_estimators},indent=2)+"\n")
             print("B4 trees",model.n_estimators,flush=True)
         prob=_probability_order(model.classes_,model.predict_proba(V))
-        meta={**base_meta,"params":model.get_params(),"trees":model.n_estimators,
+        meta={**base_meta,"library_version":sklearn_version,
+              "params":model.get_params(),"trees":model.n_estimators,
               "max_depth":12,"criterion":"log_loss","min_samples_leaf":100}
     elif model_id=="B5":
+        import catboost
         from catboost import CatBoostClassifier,Pool
         if device!="cuda:0": raise ValueError("B5 must run on its assigned V100")
         model_path=out/"model.cbm"
@@ -170,11 +173,13 @@ def fit_model(model_id,device="cpu"):
             model.fit(train_pool,eval_set=valid_pool,early_stopping_rounds=50,use_best_model=True,verbose=50)
             temp=out/"model.partial.cbm"; model.save_model(str(temp),format="cbm"); os.replace(temp,model_path)
         prob=_probability_order(model.classes_,model.predict_proba(V))
-        meta={**base_meta,"iterations":1000,"depth":6,"learning_rate":0.05,"l2_leaf_reg":5,
+        meta={**base_meta,"library_version":catboost.__version__,
+              "iterations":1000,"depth":6,"learning_rate":0.05,"l2_leaf_reg":5,
               "best_iteration":int(model.get_best_iteration()),
               "best_validation_multiclass":model.get_best_score().get("validation",{}).get("MultiClass"),
               "method":"CatBoost four-feature WDL adaptation; hyperparameters fixed by project"}
     elif model_id=="B6":
+        import xgboost
         from xgboost import XGBClassifier
         if device!="cuda:0": raise ValueError("B6 must run on its assigned V100")
         model=XGBClassifier(objective="multi:softprob",num_class=3,n_estimators=1000,
@@ -188,7 +193,8 @@ def fit_model(model_id,device="cpu"):
             model.fit(X,y,eval_set=[(V,vy)],sample_weight_eval_set=[vw],verbose=50)
             temp=out/"model.partial.ubj"; model.save_model(str(temp)); os.replace(temp,model_path)
         prob=_probability_order(model.classes_,model.predict_proba(V))
-        meta={**base_meta,"objective":"multi:softprob","num_class":3,"n_estimators":1000,
+        meta={**base_meta,"library_version":xgboost.__version__,
+            "objective":"multi:softprob","num_class":3,"n_estimators":1000,
             "max_depth":6,"learning_rate":0.05,"subsample":0.8,"colsample_bytree":1.0,
             "reg_lambda":5,"best_iteration":int(model.best_iteration),
             "best_validation_mlogloss":float(model.best_score)}
@@ -197,7 +203,7 @@ def fit_model(model_id,device="cpu"):
         model_meta={**base_meta,"architecture":"4-384-384-3","activation":"GELU",
             "dropout":0.1,"params":150915,"scaler":scaler,
             "optimizer":"AdamW","learning_rate":0.0003,"weight_decay":0.01,
-            "batch":1024,"epochs":20,"seed":SEED}
+            "batch":1024,"epochs":20,"seed":SEED,"library_version":torch.__version__}
         if not _complete("B7"):
             model,model_meta=_fit_b7(X,y,V,vy,vw,out,model_meta,scaler,device)
         checkpoint=torch.load(out/"model.pt",map_location=device,weights_only=True)
@@ -243,16 +249,20 @@ def self_test(device="cpu"):
     rf=RandomForestClassifier(n_estimators=3,max_depth=12,min_samples_leaf=20,
         max_features=1.0,criterion="log_loss",bootstrap=True,random_state=SEED,n_jobs=2)
     rf.fit(X,y); _probability_order(rf.classes_,rf.predict_proba(X[:8]))
-    cat=CatBoostClassifier(loss_function="MultiClass",iterations=2,depth=2,
+    val_w=np.linspace(.5,1.5,60,dtype=np.float32)
+    cat=CatBoostClassifier(loss_function="MultiClass",iterations=5,depth=2,
         learning_rate=0.05,l2_leaf_reg=5,random_seed=SEED,task_type="GPU",devices="0",
         verbose=False,allow_writing_files=False)
-    cat.fit(Pool(X,label=y),verbose=False)
+    cat.fit(Pool(X[:180],label=y[:180]),
+        eval_set=Pool(X[180:],label=y[180:],weight=val_w),
+        early_stopping_rounds=2,use_best_model=True,verbose=False)
     _probability_order(cat.classes_,cat.predict_proba(X[:8]))
     xgb=XGBClassifier(objective="multi:softprob",num_class=3,n_estimators=2,
         max_depth=2,learning_rate=0.05,subsample=0.8,colsample_bytree=1.0,
         reg_lambda=5,tree_method="hist",device="cuda",eval_metric="mlogloss",
-        random_state=SEED,n_jobs=2,verbosity=0)
-    xgb.fit(X,y,verbose=False)
+        early_stopping_rounds=1,random_state=SEED,n_jobs=2,verbosity=0)
+    xgb.fit(X[:180],y[:180],eval_set=[(X[180:],y[180:])],
+        sample_weight_eval_set=[val_w],verbose=False)
     _probability_order(xgb.classes_,xgb.predict_proba(X[:8]))
     print("PASS: four-feature target-only matrix, B7 shape, B4-B6 class order and GPU smoke fit",flush=True)
 
