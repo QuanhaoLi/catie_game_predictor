@@ -162,12 +162,11 @@ def build_leaderboard():
     subprocess.run(command,cwd=ROOT,check=True)
     if not (analysis/"COMPLETE").is_file(): raise RuntimeError("post-evaluation did not finish")
     metrics,classes,game_paths=_read_analysis(analysis)
-    model_alias={"higher_elo":"B0a","elo400":"B0b",
-                 "diff_only":"B1","current_only":"B2"}
+    model_alias={"higher_elo":"B0a","elo400":"B0b"}
     rows=[_lookup_row(alias,internal,metrics,classes,game_paths)
           for internal,alias in model_alias.items()]
     rows.extend(_lookup_row(model,model,metrics,classes,game_paths)
-                for model in sorted(set(paths)-set(PROB_BASELINES)))
+                for model in sorted(paths))
     probability=[r for r in rows if r["model_id"] not in RULE_BASELINES]
     if len(probability)!=38: raise ValueError(f"expected 38 probability models, got {len(probability)}")
     for row in probability:
