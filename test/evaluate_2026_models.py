@@ -330,7 +330,7 @@ def aggregate(data_root,out,allow_partial=False):
     registry["test_prediction_path"]=[str(pred_dir/(m+".parquet")) for m in registry.model_id]
     registry["test_run_status"]="scored_partial" if bundle["partial"] else "scored_final"
     registry.to_csv(out/"model_registry.csv",index=False)
-    note="PARTIAL snapshot: scores are provisional and must be rerun on the completed dataset." if bundle["partial"] else "Final verified test pack."
+    note="PARTIAL snapshot: scores are provisional and must be rerun on the completed dataset. Usable views from all 49 catalog test events were examined here, so a later full-coverage score on these same events is not an untouched holdout." if bundle["partial"] else "Final verified test pack."
     md=["# 2026 Titled Tuesday model evaluation","",note,
         f"Usable test targets: {final[0]['games']:,} games, {final[0]['views']:,} views; "+
         f"{final[0]['single_view_games']:,} single-view and {final[0]['dual_view_games']:,} dual-view games.",

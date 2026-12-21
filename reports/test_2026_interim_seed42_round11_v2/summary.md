@@ -1,6 +1,6 @@
 # 2026 Titled Tuesday model evaluation
 
-PARTIAL snapshot: scores are provisional and must be rerun on the completed dataset.
+PARTIAL snapshot: scores are provisional and must be rerun on the completed dataset. Usable views from all 49 catalog test events were examined here, so a later full-coverage score on these same events is not an untouched holdout.
 Usable test targets: 94,352 games, 173,524 views; 15,180 single-view and 79,172 dual-view games.
 Test target master: 96,221 games; 1,869 have no usable history/rating view in this snapshot.
 Only the catalog `test` split is scored; seen/review targets and archive context games are excluded.
