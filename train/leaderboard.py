@@ -112,11 +112,14 @@ def _registry(out,ab,paths,analysis):
         d=BASELINE_RUNS/model
         meta=json.loads((d/"meta.json").read_text())
         checkpoint={"B4":"model.joblib","B5":"model.cbm","B6":"model.ubj","B7":"model.pt"}[model]
+        config={k:meta.get(k) for k in meta if k not in
+            ("mu","sd","train_sha256","valid_sha256")}
+        config.setdefault("train_rating_proxy","mixed_rating_proxy_v1")
+        config.setdefault("validation_rating_proxy","lagged_both_v1")
         rows.append({"model_id":model,"legacy_alias":"","model_kind":"four-feature WDL baseline",
             "train_path":meta["train_path"],"validation_path":str(VALID),
             "prediction_path":str(paths[model]),"checkpoint_path":str(d/checkpoint),
-            "config":json.dumps({k:meta.get(k) for k in meta if k not in
-                ("mu","sd","train_sha256","valid_sha256")},sort_keys=True),
+            "config":json.dumps(config,sort_keys=True),
             "status":"trained_and_scored"})
     if len(rows)!=40 or len({r["model_id"] for r in rows})!=40:
         raise ValueError("registry must contain exactly 40 unique IDs")
@@ -201,7 +204,8 @@ def build_leaderboard():
     md=["# Blitz WDL leaderboard · 2025 development validation","",
         "40 unique IDs. The 38 probability models are ranked by unrounded game-equal Log Loss, then Brier, then model ID. B0a/B0b are unranked and appear at the bottom.",
         "The common sample is 7,724 games / 8,993 views, including 1,269 dual-view and 6,455 single-view games. Per-view keys, labels, event IDs, times, and probabilities were checked against the full validation binary.",
-        "B1/B2 reuse their saved aligned predictions and parameters. B3 is the legacy alias of T0L, not an additional ID. No 2026 TT data was used.","",
+        "B1/B2 reuse their saved aligned predictions and parameters. B3 is the legacy alias of T0L, not an additional ID. No 2026 TT data was used.",
+        "Training ratings use `mixed_rating_proxy_v1`; the opponent post-game rating in that proxy may be label-related. Validation ratings use `lagged_both_v1`.","",
         "| Rank | Model ID | Log Loss ↓ | Brier ↓ | Accuracy ↑ | Macro F1 ↑ | Draw Recall ↑ | Mean TV | Score MSE ↓ |",
         "|---:|---|---:|---:|---:|---:|---:|---:|---:|"]
     for r in final:

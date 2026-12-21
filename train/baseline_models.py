@@ -126,6 +126,8 @@ def fit_model(model_id,device="cpu"):
         return
     base_meta={"model_id":model_id,"seed":SEED,"train_path":"datasets/blitz_wdl_v2/development/train/train.bin",
         "validation_path":"datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+        "train_rating_proxy":"mixed_rating_proxy_v1",
+        "validation_rating_proxy":"lagged_both_v1",
         "train_sha256":manifest["train_sha256"],"valid_sha256":manifest["valid_sha256"],
         "train_views":TRAIN_VIEWS,"validation_views":VALID_VIEWS,
         "features":["diff","mean","base","inc"],"train_view_weights":"uniform",
