@@ -231,6 +231,7 @@ def self_test(device="cpu"):
     from sklearn.ensemble import RandomForestClassifier
     from catboost import CatBoostClassifier,Pool
     from xgboost import XGBClassifier
+    import xgboost as xgb_lib
     from train.baseline_data import extract_current_features
     from data_processing.pack import ROW
     if not device.startswith("cuda") or not torch.cuda.is_available():
@@ -277,9 +278,9 @@ def self_test(device="cpu"):
     with TemporaryDirectory() as temp_dir:
         path=Path(temp_dir)/"smoke.ubj"
         xgb.get_booster().save_model(str(path))
-        booster=xgb.Booster(); booster.load_model(str(path))
+        booster=xgb_lib.Booster(); booster.load_model(str(path))
         resumed=_probability_order(np.arange(3),booster.predict(
-            xgb.DMatrix(X[:8]),iteration_range=(0,int(xgb.best_iteration)+1)))
+            xgb_lib.DMatrix(X[:8]),iteration_range=(0,int(xgb.best_iteration)+1)))
     if not np.allclose(fitted,resumed,atol=1e-7,rtol=0):
         raise AssertionError("B6 native Booster save/load changed probabilities")
     print("PASS: four-feature target-only matrix, B7 shape, B4-B6 class order and GPU smoke fit",flush=True)
