@@ -1,0 +1,31 @@
+{
+  "analysis": "2025 archive-derived validation draw-vs-winner loss decomposition",
+  "seed": 42,
+  "validation_path": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+  "validation_sha256": "d385a2b4b308894bf80a6ee475e19eaf67be8006e508aa784f839a36801b763c",
+  "validation_games": 7724,
+  "validation_views": 8993,
+  "single_view_games": 6455,
+  "dual_view_games": 1269,
+  "models_scanned": 2,
+  "grid": false,
+  "model_prediction_paths": {
+    "T0L": "runs/ablation_seed42/T0L/validation_scores/views.parquet",
+    "T15L": "runs/full_v2_seed42/linear/validation_scores/views.parquet"
+  },
+  "model_prediction_sha256": {
+    "T0L": "0cca8a092a4545f3548af7f7ca121531c8a689ed70e5d1ce9989d30e10b50db3",
+    "T15L": "5c6e69490b71019d7f6d007520f8688057f40274b7a747883aa7220add0559c6"
+  },
+  "bootstrap_blocks": "UTC start date",
+  "bootstrap_replicates": 10000,
+  "bootstrap_seed": 42,
+  "event_map_supplied": true,
+  "official_tournament_urls_verified": true,
+  "event_map_path": "reports/draw_2025_event_map.csv",
+  "event_map_sha256": "47d3318f4fdb5123db3106b5826a88050f65f553f4b9e55b93e5ef702429b382",
+  "event_map_source": "read-only games.tour rows from existing monthly archive SQLite index; no API requests",
+  "event_map_is_complete_official_universe": false,
+  "event_link_status": "verified from supplied event map",
+  "uses_2026": false
+}

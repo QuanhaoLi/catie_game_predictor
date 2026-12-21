@@ -1,0 +1,2 @@
+model_0,model_h,games,gain_total,gain_draw,gain_winner,gain_draw_on_draws_per_all_game,gain_draw_on_decisives_per_all_game,gain_draw_brier,gain_draw_minus_winner,draw_component_sum_check,kind
+T0L,T15L,7724,0.003242792032495562,0.0009185653084051895,0.0023242267240903727,0.0063178902907612845,-0.005399324982356095,0.00020492432032932526,-0.001405661415685183,8.673617379884035e-19,primary
