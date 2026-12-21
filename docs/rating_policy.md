@@ -25,6 +25,15 @@ reported; they are not replaced with target-game postgame ratings.
 `strict_pregame_v1` is reserved for a future independent, verified pregame
 rating source. The current collector does not claim to provide it.
 
+## Planned training input
+
+A future training pack can replace the opponent's target-game postgame rating
+with that opponent's latest completed rated Standard Blitz rating before the
+target start, using the same source-time rule as `lagged_both_v1`. This requires
+collecting and joining additional opponent archives. It was outside the scope of
+the one-weekend assignment; the current project treats the resulting rating
+proxy difference as small.
+
 ## Audit
 
 The training audit compares the mixed opponent proxy with a candidate-cohort

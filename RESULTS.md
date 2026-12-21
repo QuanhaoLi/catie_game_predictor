@@ -17,7 +17,7 @@ History helped in some settings. Adding five recent games to the small causal mo
 
 I would start with B2 for a first implementation. This logistic regression needs only the two ratings and the time control. It led the 2026 TT snapshot by 0.000159 Log Loss over the best encoder and also led on ordinary 3+0.
 
-Training uses the focal player's pre-game rating and the opponent's post-game rating as a practical estimate of the opponent's pre-game rating. I treat the rating difference as negligible for this project. Training targets do not overlap evaluation targets; validation and test use both players' pre-game ratings. See [where the ratings come from](#where-the-ratings-come-from).
+Training uses the focal player's pre-game rating and the opponent's post-game rating as an estimate of the opponent's pre-game rating. I consider that rating difference very small and negligible for this version. Replacing it means querying each opponent's archive to find their last completed game before the target; that would add many serial PubAPI requests, more than I could fit into one weekend. I plan to make that lookup in a future update. Training targets do not overlap evaluation targets; validation and test use both players' pre-game ratings. See [where the ratings come from](#where-the-ratings-come-from).
 
 ## Reading the leaderboards
 - M/N are large and small causal Transformers. T/P are large and small bidirectional encoders. The number counts previous games. The final letter indicates uniform (U), linear (L), exponential (E) or 2300 cutoff (C) training. See the model registry.
@@ -698,7 +698,7 @@ flowchart TD
     class B proxy
     class A,C prior
 ```
-For training, the focal player's value comes from a prior completed game and the opponent value comes from the target game's post-game record. I use that opponent value as an estimate of pre-game strength and treat the difference as negligible for this project. The W/D/L target is stored separately and masked in the feature tensor. Evaluation uses both players' ratings from games completed before the target start, and no target game crosses the training, validation or test split.
+For training, the focal player's value comes from a prior completed game and the opponent value comes from the target game's post-game record. I use that opponent value as an estimate of pre-game strength and consider the difference very small and negligible for this version. Replacing it requires finding the opponent's latest completed game before the target in their own archive. That is a straightforward lookup, but it takes many additional serial PubAPI requests; I did not have time to collect those histories over one weekend. I plan to add it in a future update. The W/D/L target is stored separately and masked in the feature tensor. Evaluation uses both players' ratings from games completed before the target start, and no target game crosses the training, validation or test split.
 ### Training and checks
 I ran independent training jobs on four V100 GPUs with seed 42. API downloads topped out at about 2 MB/s. With limited time for the assignment, I used the archives I could collect by the deadline and chose reasonable starting hyperparameters. I spent the compute budget on matched comparisons with little additional tuning.
 <details>

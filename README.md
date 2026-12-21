@@ -63,7 +63,9 @@ I collected rated Standard Blitz games from the [Chess.com Published Data API](h
 
 The full training pack and the 2025 evaluation targets have zero overlapping game IDs. The 2026 evaluation uses only the `test` split; `seen` and `review` rows are not scored. Each game has total weight one, whether it has one usable player view or two.
 
-**Rating inputs:** training pairs the focal player's last rating from a completed game before the target starts with the opponent's rating after the target game (`mixed_rating_proxy_v1`). I use the opponent's post-game value as a practical estimate of their pre-game rating and treat the small rating difference as negligible for this project. The target W/D/L value is masked from the input. Validation and test use both players' latest ratings from games completed before the target starts (`lagged_both_v1`). The 2025 and 2026 target games remain in separate time splits. See the [rating policy](docs/rating_policy.md) for the source-time checks.
+**Rating inputs:** training pairs the focal player's last rating from a completed game before the target starts with the opponent's rating after the target game (`mixed_rating_proxy_v1`). I use the opponent's post-game value as a practical estimate of their pre-game rating; I consider the resulting difference very small and negligible for this version.
+
+To replace that estimate, I would need to query each opponent's archive and find their latest completed game before the target. At this scale, that means many extra serial PubAPI requests. With one weekend for the assignment, I couldn't fit that collection work in; I plan to add the opponent-history lookup in a future update. The target W/D/L value is masked from the input. Validation and test use both players' latest ratings from games completed before the target starts (`lagged_both_v1`), and target games remain in separate time splits. See the [rating policy](docs/rating_policy.md) for the source-time checks.
 
 ## What the results show
 
