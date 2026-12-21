@@ -60,7 +60,8 @@ if __name__=="__main__":
     a = parser.parse_args()
     torch.set_num_threads(1)
     ck = torch.load(a.checkpoint,map_location="cpu",weights_only=True)
-    model = WDL(ck.get("meta",{}).get("model_size","full")).to(a.device)
+    model = WDL(ck.get("meta",{}).get("model_size","full"),
+                ck.get("meta",{}).get("history_length",15)).to(a.device)
     model.load_state_dict(ck["model"])
     data = readbin(a.data)
     mu,sd = [np.array(ck["meta"][k],dtype="f4") for k in ("mu","sd")]

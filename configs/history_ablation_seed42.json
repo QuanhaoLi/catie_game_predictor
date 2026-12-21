@@ -1,0 +1,46 @@
+{
+  "experiment": "history_length_ablation_seed42",
+  "seed": 42,
+  "epochs": 20,
+  "validation_scoring": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+  "series": {
+    "T": {
+      "old_run": "runs/full_v2_seed42",
+      "model_size": "full",
+      "params": 151811,
+      "train_views": 5078912,
+      "batch": 1024,
+      "train": "datasets/blitz_wdl_v2/development/train/train.bin",
+      "selection_valid": "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin",
+      "selection_valid_games": 7724,
+      "selection_valid_views": 8993
+    },
+    "P": {
+      "old_run": "runs/pilot500_40k_seed42",
+      "model_size": "pilot_40k",
+      "params": 39043,
+      "train_views": 820707,
+      "batch": 512,
+      "train": "datasets/pilot500_40k/development/train/train.bin",
+      "selection_valid": "datasets/pilot500_40k/development/validation/valid.bin",
+      "selection_valid_games": 127,
+      "selection_valid_views": 187
+    }
+  },
+  "histories": [15, 10, 5, 0],
+  "weights": {
+    "U": "uniform",
+    "L": "linear",
+    "E": "exp",
+    "C": "cut2300"
+  },
+  "output_root": "runs/ablation_seed42",
+  "log_root": "logs/ablation_seed42",
+  "report_root": "reports/ablation_seed42",
+  "card_queues": {
+    "A": ["T10U", "T5U", "T0U", "P10U", "P5U", "P0U"],
+    "B": ["T10L", "T5L", "T0L", "P10L", "P5L", "P0L"],
+    "C": ["T10E", "T5E", "T0E", "P10E", "P5E", "P0E"],
+    "D": ["T10C", "T5C", "T0C", "P10C", "P5C", "P0C"]
+  }
+}
