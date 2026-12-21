@@ -188,16 +188,25 @@ def fit_model(model_id,device="cpu"):
             early_stopping_rounds=50,random_state=SEED,n_jobs=8,verbosity=1)
         model_path=out/"model.ubj"
         if model_path.exists():
-            model.load_model(str(model_path))
+            booster=xgboost.Booster()
+            booster.load_model(str(model_path))
+            best_iteration=int(booster.attr("best_iteration"))
         else:
             model.fit(X,y,eval_set=[(V,vy)],sample_weight_eval_set=[vw],verbose=50)
-            temp=out/"model.partial.ubj"; model.save_model(str(temp)); os.replace(temp,model_path)
-        prob=_probability_order(model.classes_,model.predict_proba(V))
+            booster=model.get_booster()
+            best_iteration=int(model.best_iteration)
+            temp=out/"model.partial.ubj"
+            temp.unlink(missing_ok=True)
+            booster.save_model(str(temp)); os.replace(temp,model_path)
+        prob=_probability_order(np.arange(3),booster.predict(
+            xgboost.DMatrix(V),iteration_range=(0,best_iteration+1)))
+        nll=-np.log(prob[np.arange(len(prob)),np.asarray(vy,dtype=np.int64)].clip(1e-15,1))
+        best_validation=float(np.dot(nll,np.asarray(vw,dtype=np.float64))/np.sum(vw))
         meta={**base_meta,"library_version":xgboost.__version__,
             "objective":"multi:softprob","num_class":3,"n_estimators":1000,
             "max_depth":6,"learning_rate":0.05,"subsample":0.8,"colsample_bytree":1.0,
-            "reg_lambda":5,"best_iteration":int(model.best_iteration),
-            "best_validation_mlogloss":float(model.best_score)}
+            "reg_lambda":5,"best_iteration":best_iteration,
+            "best_validation_mlogloss":best_validation}
     else:
         scaler=manifest["b7_standardization"]
         model_meta={**base_meta,"architecture":"4-384-384-3","activation":"GELU",
@@ -263,7 +272,16 @@ def self_test(device="cpu"):
         early_stopping_rounds=1,random_state=SEED,n_jobs=2,verbosity=0)
     xgb.fit(X[:180],y[:180],eval_set=[(X[180:],y[180:])],
         sample_weight_eval_set=[val_w],verbose=False)
-    _probability_order(xgb.classes_,xgb.predict_proba(X[:8]))
+    fitted=_probability_order(xgb.classes_,xgb.predict_proba(X[:8]))
+    from tempfile import TemporaryDirectory
+    with TemporaryDirectory() as temp_dir:
+        path=Path(temp_dir)/"smoke.ubj"
+        xgb.get_booster().save_model(str(path))
+        booster=xgb.Booster(); booster.load_model(str(path))
+        resumed=_probability_order(np.arange(3),booster.predict(
+            xgb.DMatrix(X[:8]),iteration_range=(0,int(xgb.best_iteration)+1)))
+    if not np.allclose(fitted,resumed,atol=1e-7,rtol=0):
+        raise AssertionError("B6 native Booster save/load changed probabilities")
     print("PASS: four-feature target-only matrix, B7 shape, B4-B6 class order and GPU smoke fit",flush=True)
 
 
