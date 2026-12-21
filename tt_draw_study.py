@@ -393,7 +393,7 @@ def run(args):
     hybrids={"T0L_original":(base_draw,base_r),
         "T15L_draw_only":(full_draw,base_r),"T15L_winner_only":(base_draw,full_r),
         "T15L_full":(full_draw,full_r)}
-    hy_rows=[]; target=y
+    hy_rows=[]; target=expected["y_white"].to_numpy(dtype=np.int64)
     for name,(d,r) in hybrids.items():
         p=np.column_stack(((1-d)*r,d,(1-d)*(1-r)))
         parts=loss_parts(p,target)
