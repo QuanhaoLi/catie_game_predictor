@@ -454,8 +454,12 @@ def main():
         print(json.dumps(preflight(config,verify_gpu=True),indent=2))
         return 0
     if args.command=="report":
-        fingerprints=fingerprint_inputs(config)
-        write_registry(config,{**fingerprints,"code_version":code_version(args.config)})
+        prior=Path(config["report_root"])/"input_fingerprints.json"
+        if prior.is_file():
+            fingerprints=json.loads(prior.read_text())
+        else:
+            fingerprints={**fingerprint_inputs(config),"code_version":code_version(args.config)}
+        write_registry(config,fingerprints)
         rows=write_report(config)
         print(json.dumps({"scored":sum(r["status"]=="scored" for r in rows),"total":len(rows)},indent=2))
         return 0
