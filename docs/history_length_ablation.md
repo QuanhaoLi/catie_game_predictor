@@ -33,6 +33,9 @@ run result record. Log Loss, Brier, accuracy, Macro F1, draw recall, and dual-
 view average TV use the same 7,724 games/8,993 views. History gain is
 `LL(0) - LL(h)` for each series and weight mode.
 
+The prior `B3` name is recorded as the legacy alias for `T0L`; B0a, B0b, B1,
+and B2 keep their existing names.
+
 Before launching, the scheduler checks pack counts, verifies the 15-game
 checkpoints against their saved full-validation predictions, and requires four
 idle Tesla V100s. It refuses to use the GTX 750 or run while another compute

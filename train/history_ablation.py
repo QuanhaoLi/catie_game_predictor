@@ -344,6 +344,7 @@ def _registry_rows(config,fingerprints):
                 except OSError: checkpoint_hash=""
                 row={"model_id":model,"series":series,"history_length":history,
                     "weight_code":code,"weight_mode":mode,"model_size":series_cfg["model_size"],
+                    "legacy_alias":"B3" if model=="T0L" else "",
                     "params":series_cfg["params"],"train_views":series_cfg["train_views"],
                     "train_path":series_cfg["train"],
                     "train_sha256":fingerprints.get(str(series_cfg["train"]),""),
