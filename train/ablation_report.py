@@ -88,7 +88,7 @@ def collect_metrics(config):
     for model_id in _model_ids(config):
         series=model_id[0]
         history=int(model_id[1:-1])
-        weight_code=model_id[3]
+        weight_code=model_id[-1]
         series_cfg=config["series"][series]
         old=history==15
         if old:
