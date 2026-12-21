@@ -17,6 +17,8 @@ In Catie, I used a sequence of moves to predict the next move. Here I use a sequ
 
 Every sequence is built from one player's perspective. Models output win, draw and loss probabilities, which are aligned to White for scoring. They never see moves, positions or player IDs.
 
+However, I had only a few days for this assignment, so I had little time to expand the dataset or debug and tune many additional parameter settings. The Transformers did not perform as well as I had hoped, although the history experiments showed some useful signals. My download speed stayed around 2 MB/s, and building usable examples meant combining several archive and rating-history responses. I kept PubAPI requests serial, which left little time to grow the dataset. This research is ongoing, and I plan to explore more ideas and build more interesting things from it.
+
 ## Branches
 
 - `main` is the cleaned, English-language release: organized data-processing and model packages, per-model configs, the M/N AR3 family, OOM backoff and this results guide.
