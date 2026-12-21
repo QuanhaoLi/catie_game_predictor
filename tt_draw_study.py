@@ -364,12 +364,12 @@ def run(args):
     out.mkdir(parents=True)
     games=prediction_data["T0L"][2].copy()
     games["T0L_total"]=prediction_data["T0L"][2]["total"].to_numpy()
-    games["T0L_draw_component"]=prediction_data["T0L"][2]["draw"].to_numpy()
-    games["T0L_winner_component"]=prediction_data["T0L"][2]["winner"].to_numpy()
+    games["T0L_draw"]=prediction_data["T0L"][2]["draw"].to_numpy()
+    games["T0L_winner"]=prediction_data["T0L"][2]["winner"].to_numpy()
     games["T0L_draw_brier"]=prediction_data["T0L"][2]["draw_brier"].to_numpy()
     games["T15L_total"]=prediction_data["T15L"][2]["total"].to_numpy()
-    games["T15L_draw_component"]=prediction_data["T15L"][2]["draw"].to_numpy()
-    games["T15L_winner_component"]=prediction_data["T15L"][2]["winner"].to_numpy()
+    games["T15L_draw"]=prediction_data["T15L"][2]["draw"].to_numpy()
+    games["T15L_winner"]=prediction_data["T15L"][2]["winner"].to_numpy()
     games["T15L_draw_brier"]=prediction_data["T15L"][2]["draw_brier"].to_numpy()
     for metric in ("total","draw","winner","draw_brier"):
         games["gain_"+metric]=games["T0L_"+metric]-games["T15L_"+metric]
