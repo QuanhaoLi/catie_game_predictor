@@ -223,7 +223,7 @@ def _leave_one_date(games,columns,comparison):
 def _primary_group_rows(games):
     rows=[]
     dimensions=(("gap","gap"),("views","views"),("result","result"),
-                ("utc_date","utc_date"),("event","eid"))
+                ("utc_date","utc_date"),("event","eid"),("event_type","event_type"))
     source=games.copy(); source["result"]=np.where(source["y_white"]==1,"draw","decisive")
     for kind,column in dimensions:
         if column is None: continue
@@ -262,7 +262,7 @@ def _calibration_rows(model_data):
 
 
 def _event_audit(games,event_map=None):
-    urls={}; verified={}; urlcol=None
+    urls={}; verified={}; urlcol=None; mapping=None; eid_col=None
     if event_map:
         mapping=pd.read_csv(event_map,keep_default_na=False)
         if "g" not in mapping.columns or not ({"event_id","eid"}&set(mapping.columns)):
@@ -274,25 +274,77 @@ def _event_audit(games,event_map=None):
         mapped=known.loc[games.index,eid_col].astype(int).to_numpy()
         if not np.array_equal(mapped,games["eid"].to_numpy(dtype=np.int64)):
             raise ValueError("event map eid mismatch")
-        urlcol=next((x for x in ("tournament_url","official_url","url") if x in mapping.columns),None)
+        for source,target in (("start","t"),("base","base"),("inc","inc")):
+            if source in mapping.columns:
+                values=pd.to_numeric(known.loc[games.index,source]).to_numpy(dtype=np.int64)
+                if not np.array_equal(values,games[target].to_numpy(dtype=np.int64)):
+                    raise ValueError("event map source mismatch: "+source)
+        urlcol=next((x for x in ("tournament_url","official_url","url","tour")
+                     if x in mapping.columns),None)
         if urlcol:
             for eid,group in mapping.groupby(eid_col):
                 values={str(x) for x in group[urlcol] if str(x).strip()}
                 if len(values)>1: raise ValueError(f"multiple tournament URLs for eid {eid}")
                 if values: urls[int(eid)]=next(iter(values))
         for eid in games["eid"].unique(): verified[int(eid)]=True
+    scored={int(eid):group for eid,group in games.groupby("eid",sort=True)}
+    candidates={}
+    if mapping is not None:
+        for eid,group in mapping.groupby(eid_col,sort=True): candidates[int(eid)]=group
     rows=[]
-    for eid,group in games.groupby("eid",sort=True):
-        controls=sorted({f"{int(b)}+{int(i)}" for b,i in zip(group["base"],group["inc"])})
-        dates=sorted(group["utc_date"].unique())
-        rows.append({"eid":int(eid),"games":len(group),"views":int(group["views"].sum()),
-            "single_games":int((group["views"]==1).sum()),"dual_games":int((group["views"]==2).sum()),
-            "first_utc_date":dates[0],"last_utc_date":dates[-1],
-            "time_controls":";".join(controls),"official_tournament_url":urls.get(int(eid),""),
-            "event_map_verified":bool(verified.get(int(eid),False)),
-            "official_url_verified":bool(urls.get(int(eid)))})
+    for eid in sorted(set(scored)|set(candidates)):
+        game=scored.get(eid)
+        candidate=candidates.get(eid)
+        candidate_count=0 if candidate is None else int(candidate["g"].nunique())
+        if game is not None:
+            dates=sorted(game["utc_date"].unique())
+            controls=sorted({f"{int(b)}+{int(i)}" for b,i in zip(game["base"],game["inc"])})
+            first_date,last_date=dates[0],dates[-1]
+            scored_games=len(game); views=int(game["views"].sum())
+            single=int((game["views"]==1).sum()); dual=int((game["views"]==2).sum())
+        else:
+            raw_start=pd.to_numeric(candidate["start"],errors="coerce") if "start" in candidate.columns else pd.Series(dtype=float)
+            dates=sorted(pd.to_datetime(raw_start.dropna(),unit="s",utc=True).dt.strftime("%Y-%m-%d").unique())
+            controls=sorted({f"{int(b)}+{int(i)}" for b,i in zip(candidate.get("base",[]),candidate.get("inc",[]))}) if candidate is not None else []
+            first_date=dates[0] if dates else ""; last_date=dates[-1] if dates else ""
+            scored_games=0; views=single=dual=0
+        url=urls.get(eid,"")
+        lower=url.lower()
+        if "untitled-tuesday-practice" in lower: event_type="untitled_tuesday_practice"
+        elif "untitled-tuesday" in lower: event_type="untitled_tuesday"
+        elif "titled-tuesday" in lower: event_type="titled_tuesday"
+        else: event_type="unknown"
+        rows.append({"eid":eid,"event_type":event_type,
+            "archive_candidate_games":candidate_count,
+            "scored_games":scored_games,"unscored_archive_candidates":max(0,candidate_count-scored_games),
+            "views":views,"single_games":single,"dual_games":dual,
+            "first_utc_date":first_date,"last_utc_date":last_date,
+            "time_controls":";".join(controls),"official_tournament_url":url,
+            "event_map_verified":bool(verified.get(eid,False)),
+            "official_url_verified":bool(url)})
     urls_verified=bool(urlcol) and set(map(int,games["eid"].unique())).issubset(urls)
-    return rows,urls_verified
+    event_types={row["eid"]:row["event_type"] for row in rows}
+    return rows,urls_verified,event_types
+
+
+def _event_type_tables(games):
+    metric_cols=("gain_total","gain_draw","gain_winner","gain_draw_on_draws",
+        "gain_draw_on_decisives","gain_draw_brier","gain_draw_minus_winner")
+    summary=[]; intervals=[]
+    for kind,group in games.groupby("event_type",dropna=False,sort=True):
+        row={"event_type":str(kind),"games":len(group),"views":int(group["views"].sum()),
+            "eids":int(group["eid"].nunique()),"utc_dates":int(group["utc_date"].nunique()),
+            "draw_games":int(group["actual_draw"].sum()),
+            "t0l_log_loss":float(group["T0L_total"].mean()),
+            "t15l_log_loss":float(group["T15L_total"].mean())}
+        row.update({metric:float(group[metric].mean()) for metric in metric_cols})
+        summary.append(row)
+        ci,n_dates=_bootstrap(group,metric_cols)
+        interval={"event_type":str(kind),"date_blocks":n_dates,"games":len(group)}
+        for metric,(lo,hi) in ci.items():
+            interval[metric+"_ci95_low"]=lo; interval[metric+"_ci95_high"]=hi
+        intervals.append(interval)
+    return summary,intervals
 
 
 def _write_csv(path,rows,fields=None):
@@ -377,7 +429,6 @@ def run(args):
     games["gain_draw_on_draws"]=games["gain_draw"]*(y==1)
     games["gain_draw_on_decisives"]=games["gain_draw"]*(y!=1)
     games["gain_draw_minus_winner"]=games["gain_draw"]-games["gain_winner"]
-    _write_csv(out/"primary_games.csv",games.to_dict(orient="records"))
     main_scores=[]
     for model,(views,prob,game,parts) in ((m,prediction_data[m]) for m in ("T0L","T15L")):
         main_scores.append(_metric_row(model,game,views,parts))
@@ -407,11 +458,16 @@ def run(args):
             "gain_vs_T0L":float(prediction_data["T0L"][2]["total"].mean()-game.total.mean())})
     _write_csv(out/"hybrids.csv",hy_rows)
     _write_csv(out/"calibration.csv",_calibration_rows({m:prediction_data[m] for m in ("T0L","T15L")}))
+    event_rows,urls_verified,event_types=_event_audit(_game_data(expected),args.event_map)
+    games["event_type"]=games["eid"].map(event_types).fillna("unknown")
+    event_type_metrics,event_type_intervals=_event_type_tables(games)
+    _write_csv(out/"primary_games.csv",games.to_dict(orient="records"))
     _write_csv(out/"primary_groups.csv",_primary_group_rows(games))
-    event_rows,urls_verified=_event_audit(_game_data(expected),args.event_map)
     _write_csv(out/"event_audit.csv",event_rows)
+    _write_csv(out/"event_type_metrics.csv",event_type_metrics)
+    _write_csv(out/"event_type_intervals.csv",event_type_intervals)
     prediction_hashes={m:sha256(p) for m,p in paths.items()}
-    report={"analysis":"2025 TT draw-vs-winner loss decomposition","seed":SEED,
+    report={"analysis":"2025 archive-derived validation draw-vs-winner loss decomposition","seed":SEED,
         "validation_path":str(valid_path),"validation_sha256":actual_hash,
         "validation_games":GAMES,"validation_views":VIEWS,
         "single_view_games":SINGLE,"dual_view_games":DUAL,
@@ -421,10 +477,15 @@ def run(args):
         "bootstrap_blocks":"UTC start date","bootstrap_replicates":10000,
         "bootstrap_seed":SEED,"event_map_supplied":bool(args.event_map),
         "official_tournament_urls_verified":urls_verified,
+        "event_map_path":str(args.event_map) if args.event_map else None,
+        "event_map_sha256":sha256(args.event_map) if args.event_map else None,
+        "event_map_source":"read-only games.tour rows from existing monthly archive SQLite index; no API requests" if args.event_map else None,
+        "event_map_is_complete_official_universe":False,
         "event_link_status":"verified from supplied event map" if urls_verified else "not supplied; event IDs, UTC dates, and time controls audited from validation pack",
         "uses_2026":False}
     (out/"run.json").write_text(json.dumps(report,indent=2)+"\n")
-    summary=_summary_md(main_scores,gains,hy_rows,intervals,args.grid,bool(args.event_map),urls_verified)
+    summary=_summary_md(main_scores,gains,hy_rows,intervals,args.grid,bool(args.event_map),
+                        urls_verified,event_rows,event_type_metrics,event_type_intervals)
     (out/"summary.md").write_text(summary+"\n")
     print(summary,flush=True)
     return 0
@@ -456,14 +517,15 @@ def _comparisons(predictions,grid):
     return gains,intervals,loo
 
 
-def _summary_md(scores,gains,hybrids,intervals,grid,event_map_supplied,urls_verified):
+def _summary_md(scores,gains,hybrids,intervals,grid,event_map_supplied,urls_verified,
+                event_rows,event_type_metrics,event_type_intervals):
     a=next(x for x in scores if x["model_id"]=="T0L")
     b=next(x for x in scores if x["model_id"]=="T15L")
     primary=next(x for x in gains if x["model_0"]=="T0L" and x["model_h"]=="T15L")
     ci=next(x for x in intervals if x["model_0"]=="T0L" and x["model_h"]=="T15L")
     lines=["# T0L → T15L draw/winner loss decomposition","",
         f"Validation: {GAMES:,} games, {VIEWS:,} views ({SINGLE:,} single-view; {DUAL:,} dual-view).",
-        "Only existing seed-42 2025 TT predictions were used. No model was trained or tuned; no 2026 data was read.","",
+        "Only existing seed-42 2025 archive-derived validation predictions were used. No model was trained or tuned; no 2026 data was read.","",
         "| Metric | T0L | T15L | Gain (T0L − T15L) | paired 95% date-block interval |",
         "|---|---:|---:|---:|---:|"]
     for label,key in (("Total Log Loss","total_log_loss"),
@@ -483,14 +545,25 @@ def _summary_md(scores,gains,hybrids,intervals,grid,event_map_supplied,urls_veri
         "|---|---|---|---:|---:|"])
     for h in hybrids:
         lines.append(f"| {h['experiment']} | {h['draw_source']} | {h['winner_source']} | {h['total_log_loss']:.9f} | {h['gain_vs_T0L']:+.9f} |")
+    type_ci={r["event_type"]:r for r in event_type_intervals}
+    lines.extend(["","## Event-type breakdown","",
+        "The archive-derived validation pack is mixed. Component gains below use T0L loss minus T15L loss within each event type.",
+        "| Event type | Games | Event IDs | T0L LL | T15L LL | Total gain | Draw gain | Winner gain | 95% total-gain date interval |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|"])
+    for row in event_type_metrics:
+        interval=type_ci[row["event_type"]]
+        lo=interval["gain_total_ci95_low"]; hi=interval["gain_total_ci95_high"]
+        ci_text="—" if lo is None or hi is None else f"[{lo:+.9f}, {hi:+.9f}]"
+        lines.append(f"| {row['event_type']} | {row['games']} | {row['eids']} | {row['t0l_log_loss']:.9f} | {row['t15l_log_loss']:.9f} | {row['gain_total']:+.9f} | {row['gain_draw']:+.9f} | {row['gain_winner']:+.9f} | {ci_text} |")
     lines.extend(["","## 24 paired history-length comparisons","",
         "See `gains.csv`, `intervals.csv`, and `leave_one_out.csv`. Positive gain is LL(0) − LL(h). These date-block intervals are exploratory; the same validation set was used for checkpoint selection.",
         "","## Calibration and event audit","",
         "`calibration.csv` contains model-specific draw reliability bins; `primary_groups.csv` splits primary gains by score gap, views, result, UTC date, and eid.",
-        "`event_audit.csv` includes raw eid, UTC dates, scored-game counts, and time controls. " +
-        ("Official URLs were checked against the supplied event map." if urls_verified else
-         ("Game-to-eid mapping was checked, but official URLs were not fully supplied." if event_map_supplied else
+        "`event_audit.csv` includes raw eid, UTC dates, scored-game counts, archive-candidate counts, and time controls. " +
+        ("Official Chess.com PubAPI `tour` links were checked against the supplied read-only archive map." if urls_verified else
+        ("Game-to-eid mapping and archive-derived dates/time controls were checked, but official URLs were not fully supplied." if event_map_supplied else
           "No verified event map was supplied; official URL cells are blank and the report does not claim those links were re-audited.")),
+        "The archive-candidate counts are not a certified complete official-event universe; no all-event coverage rate is claimed.",
         "","The decomposition uses `gain = T0L loss − T15L loss`; positive is improvement. The component identity is checked on every view before aggregation."])
     return "\n".join(lines)
 
