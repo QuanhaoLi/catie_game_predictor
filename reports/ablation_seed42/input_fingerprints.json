@@ -1,0 +1,7 @@
+{
+  "datasets/blitz_wdl_v2/development/train/train.bin": "45d270ad638b4e8b6118202229025f23da59569f0fe32db43630bd55c7a72ec4",
+  "datasets/blitz_wdl_v2/development/validation_titled_tuesday/valid.bin": "d385a2b4b308894bf80a6ee475e19eaf67be8006e508aa784f839a36801b763c",
+  "datasets/pilot500_40k/development/train/train.bin": "2dc6156dc99bb7ca1ecd2a578ace105dadde1a572772070e137702015230fb98",
+  "datasets/pilot500_40k/development/validation/valid.bin": "d7fc68bacead9e06bef54a6fc96c6266eb5d1d252009bef5e03890392e4a01f0",
+  "code_version": "00cb4d352c9bb0f2a930019e3ec2b96bfea09f200700dd3f8c543ef71bf31a25"
+}
