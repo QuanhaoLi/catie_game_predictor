@@ -1,5 +1,6 @@
 # Machine connection details are local-only.
 docs/machine.md
+/configs/machine/
 
 # Local environments and Python cache files.
 .venv/
