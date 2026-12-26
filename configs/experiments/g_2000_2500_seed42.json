@@ -1,0 +1,47 @@
+{
+  "experiment": "g_rating_band_seed42",
+  "model_id": "G2000-2500",
+  "series": "G",
+  "weight_code": "U",
+  "weight_mode": "uniform",
+  "seed": 42,
+  "rating_band": [2000, 2500],
+  "rating_band_rule": "lower inclusive, upper exclusive",
+  "train_end_exclusive": "2025-10-01T00:00:00Z",
+  "validation_start": "2025-10-01T00:00:00Z",
+  "validation_end_exclusive": "2025-11-01T00:00:00Z",
+  "hard_target_cutoff_exclusive": "2025-11-01T00:00:00Z",
+  "rating_policy": "mixed_rating_proxy_v1",
+  "architecture": {
+    "name": "G 15-history causal Transformer",
+    "history_length": 15,
+    "width": 24,
+    "layers": 2,
+    "heads": 4,
+    "ffn": 96,
+    "dropout": 0.1,
+    "parameters": 15867,
+    "tokens_per_history_game": ["diff", "mean", "result"],
+    "target_tokens": ["diff", "mean"],
+    "sequence_length": 47,
+    "causal_mask": true,
+    "clock_features": false
+  },
+  "data": {
+    "source": "datasets/experiments/g_train_seed42/2000_2500",
+    "train": "datasets/experiments/g_train_seed42/2000_2500/train.bin",
+    "validation": "datasets/experiments/g_train_seed42/2000_2500/valid.bin",
+    "validation_role": "October 2025 temporal holdout before the 2025-11 hard cutoff",
+    "validation_rating_policy": "mixed_rating_proxy_v1"
+  },
+  "training": {
+    "batch_size": 512,
+    "epochs": 10,
+    "early_stop_patience_epochs": 3,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "selection_metric": "game_equal_validation_log_loss"
+  },
+  "output_dir": "runs/g_series_seed42/G2000-2500"
+}

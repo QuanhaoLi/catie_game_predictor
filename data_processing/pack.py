@@ -54,13 +54,14 @@ def pack(a):
     stats=collections.Counter()
     sql="""SELECT z.g,o.side,z.start,z.finish,z.base,z.inc,z.yw,z.jw,z.jb,
              z.bad,z.conflict,k.g,e.eid,e.split,p.me,p.opp,p.self_source_g,
-             p.self_source_end,p.opp_source_g,p.opp_source_end,p.policy
+             p.self_source_end,p.opp_source_g,p.opp_source_end,p.policy,z.tour
              FROM owners o JOIN games z ON o.g=z.g
              LEFT JOIN blocked k ON k.g=z.g
              LEFT JOIN events e ON e.g=z.g
              LEFT JOIN pre p ON p.g=z.g AND p.pid=o.pid AND p.policy=?
              WHERE o.pid=? ORDER BY z.finish,z.g"""
     include_noncore=bool(getattr(a,"include_noncore",False))
+    exclude_tournaments=bool(getattr(a,"exclude_tournaments",False))
     player_scope=("" if a.events or include_noncore else "WHERE coalesce(p.is_core_player,1)=1")
     scope_sql=("SELECT s.pid,s.lo,s.hi FROM spans s LEFT JOIN players p ON p.pid=s.pid "+
                player_scope+" ORDER BY s.pid")
@@ -81,7 +82,7 @@ def pack(a):
         ties=collections.Counter(r[3] for r in rows)
         prev=stamp(lo)-1
         for (g,side,t,end,base,inc,yw,jw,jb,bad,conflict,blocked,eid,split,
-             me_pre,opp_pre,self_source_g,self_source_end,opp_source_g,opp_source_end,policy) in rows:
+             me_pre,opp_pre,self_source_g,self_source_end,opp_source_g,opp_source_end,policy,tour) in rows:
             stats["owner_rows"]+=1
             if any(prev < b and end >= s for s,b in holes):
                 h.clear()
@@ -118,6 +119,8 @@ def pack(a):
                     dest="blitz" if a.target_split=="both" else "valid"
                 elif a.target_split=="full2024_2025" and PRE<=t<=end<CUT:
                     dest="train"
+            if exclude_tournaments and str(tour or "").strip():
+                dest=None
             if dest is not None:
                 if len(h)<15:
                     stats[dest+"_short"]+=1
@@ -160,6 +163,7 @@ def pack(a):
         "rating_policy":a.rating_policy,
         "target_split":a.target_split,
         "include_noncore":include_noncore,
+        "exclude_tournaments":exclude_tournaments,
         "pre_sha256":sha256(a.pre) if a.pre else None,
         "db":str(a.db),
     },indent=2))
@@ -175,4 +179,6 @@ if __name__=="__main__":
     p.add_argument("--blocked")
     p.add_argument("--include-noncore",action="store_true",
         help="include non-core indexed players when generating historical target windows")
+    p.add_argument("--exclude-tournaments",action="store_true",
+        help="exclude targets with a tournament marker while keeping them as history")
     pack(p.parse_args())

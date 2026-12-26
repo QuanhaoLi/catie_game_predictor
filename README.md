@@ -54,3 +54,16 @@ data under `~/game_predictor` on the machine.
 After transferring verified full v2 development packs to A, use
 `bash run_full_v2.sh 42` for the four fixed weight runs. See
 `docs/full_v2_training.md` for input packs and validation behavior.
+
+## Rating-band G series
+
+`G500-1000` is the existing 40,003-parameter N15U checkpoint, registered under
+the new rating-band series. Its legacy checkpoint remains at
+`runs/rating_band_500_1000_seed42/N15U/model.pt`.
+
+The other G models use the same 15-game causal AR3 inputs, with parameter count
+scaled to keep about 30 training views per parameter. Training targets stop
+before 1 November 2025; October 2025 is the validation holdout. The 2026
+non-tournament casual Blitz files remain test sets and do not select checkpoints.
+See [`docs/g_rating_bands.md`](docs/g_rating_bands.md) for the parameter table,
+commands and registry.

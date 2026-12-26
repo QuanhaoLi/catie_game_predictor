@@ -44,19 +44,20 @@ def atomic_json(path, value):
 
 class N15WDL(nn.Module):
     """The existing 40k-parameter N architecture with 15 history games."""
-    def __init__(self):
+    def __init__(self, width=WIDTH, layers=LAYERS, heads=HEADS, ffn=FFN, dropout=DROPOUT):
         super().__init__()
-        self.diff_projection = nn.Linear(1, WIDTH)
-        self.mean_projection = nn.Linear(1, WIDTH)
-        self.result_embedding = nn.Embedding(3, WIDTH)
-        self.position = nn.Parameter(torch.randn(1, 47, WIDTH) * 0.02)
+        self.width = int(width)
+        self.diff_projection = nn.Linear(1, self.width)
+        self.mean_projection = nn.Linear(1, self.width)
+        self.result_embedding = nn.Embedding(3, self.width)
+        self.position = nn.Parameter(torch.randn(1, 47, self.width) * 0.02)
         self.blocks = nn.ModuleList([
-            nn.TransformerEncoderLayer(WIDTH, HEADS, FFN, dropout=DROPOUT,
+            nn.TransformerEncoderLayer(self.width, int(heads), int(ffn), dropout=float(dropout),
                 activation="gelu", batch_first=True, norm_first=True)
-            for _ in range(LAYERS)
+            for _ in range(int(layers))
         ])
-        self.norm = nn.LayerNorm(WIDTH)
-        self.head = nn.Linear(WIDTH, 3)
+        self.norm = nn.LayerNorm(self.width)
+        self.head = nn.Linear(self.width, 3)
 
     def token_embeddings(self, diff, mean, result):
         if diff.ndim != 2 or diff.shape[1] != 16 or mean.shape != diff.shape:
@@ -66,7 +67,7 @@ class N15WDL(nn.Module):
         d = self.diff_projection(diff.unsqueeze(-1))
         m = self.mean_projection(mean.unsqueeze(-1))
         r = self.result_embedding(result.long())
-        history = torch.stack((d[:, :15], m[:, :15], r), dim=2).reshape(len(diff), 45, WIDTH)
+        history = torch.stack((d[:, :15], m[:, :15], r), dim=2).reshape(len(diff), 45, self.width)
         target = torch.stack((d[:, 15], m[:, 15]), dim=1)
         return torch.cat((history, target), dim=1)
 
@@ -170,10 +171,13 @@ def fit(config_path, device_name="cpu"):
     np.random.seed(SEED)
     if device.type == "cuda":
         torch.cuda.manual_seed_all(SEED)
-    model = N15WDL().to(device)
+    architecture = config["architecture"]
+    model = N15WDL(width=architecture["width"], layers=architecture["layers"],
+                   heads=architecture["heads"], ffn=architecture["ffn"],
+                   dropout=architecture["dropout"]).to(device)
     parameters = sum(parameter.numel() for parameter in model.parameters())
-    if parameters != PARAMETERS:
-        raise AssertionError(("parameter count", parameters, PARAMETERS))
+    if parameters != int(architecture["parameters"]):
+        raise AssertionError(("parameter count", parameters, architecture["parameters"]))
     optimizer = torch.optim.AdamW(model.parameters(),
         lr=float(config["training"]["learning_rate"]),
         weight_decay=float(config["training"]["weight_decay"]), foreach=False)
@@ -230,7 +234,8 @@ def fit(config_path, device_name="cpu"):
                     print("EARLY_STOP", epoch, "best_epoch", best_epoch, flush=True)
                     break
 
-    meta = {"model_id": config["model_id"], "architecture": "N15U AR3 causal Transformer",
+    meta = {"model_id": config["model_id"], "series": config.get("series", "N"),
+        "architecture": config["architecture"]["name"],
         "parameters": parameters, "seed": SEED, "rating_band": config["rating_band"],
         "history_length": HISTORY, "train_views": len(train), "validation_views": len(valid),
         "train_games": int(np.unique(train["g"]).size),

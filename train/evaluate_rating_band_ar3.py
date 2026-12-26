@@ -17,7 +17,10 @@ def evaluate(checkpoint_path, data_path, out_dir, device_name="cpu"):
     data = readbin(data_path)
     device = torch.device(device_name)
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
-    model = N15WDL()
+    architecture = checkpoint.get("config", {}).get("architecture", {})
+    model = N15WDL(width=architecture.get("width", 32),
+        layers=architecture.get("layers", 3), heads=architecture.get("heads", 4),
+        ffn=architecture.get("ffn", 128), dropout=architecture.get("dropout", 0.1))
     model.load_state_dict(checkpoint["model"])
     model.to(device).eval()
     probabilities = _predict(model, data, checkpoint["mu"], checkpoint["sd"], device)

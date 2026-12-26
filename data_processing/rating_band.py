@@ -33,7 +33,7 @@ def _atomic_json(path, value):
 
 def prepare_rating_band(source, output, rating_low=500, rating_high=1000,
                         validation_start="2025-10-01", validation_end="2025-11-01",
-                        chunk_size=250_000):
+                        chunk_size=250_000, blocked_game_ids=None):
     """Write a band-filtered temporal train/validation split without API calls."""
     source = Path(source)
     output = Path(output)
@@ -45,6 +45,14 @@ def prepare_rating_band(source, output, rating_low=500, rating_high=1000,
     valid_end = _stamp(validation_end)
     if valid_start >= valid_end:
         raise ValueError("validation interval must have positive duration")
+    blocked_path = Path(blocked_game_ids) if blocked_game_ids else None
+    blocked = np.empty(0, dtype=np.int64)
+    if blocked_path:
+        if not blocked_path.is_file() or blocked_path.stat().st_size % np.dtype("<i8").itemsize:
+            raise ValueError("blocked game ID file must be a packed int64 file")
+        blocked = np.fromfile(blocked_path, dtype="<i8")
+        blocked = np.unique(blocked)
+    blocked_sha = _sha256(blocked_path) if blocked_path else None
     if output.exists():
         manifest = output / "manifest.json"
         if manifest.is_file():
@@ -52,7 +60,8 @@ def prepare_rating_band(source, output, rating_low=500, rating_high=1000,
             if (prior.get("source_sha256") == _sha256(source) and
                     prior.get("rating_band") == [int(rating_low), int(rating_high)] and
                     prior.get("validation_start") == validation_start and
-                    prior.get("validation_end") == validation_end):
+                    prior.get("validation_end") == validation_end and
+                    prior.get("blocked_game_ids_sha256") == blocked_sha):
                 for name, metadata in prior["files"].items():
                     path = output / name
                     if not path.is_file() or _sha256(path) != metadata["sha256"]:
@@ -77,6 +86,11 @@ def prepare_rating_band(source, output, rating_low=500, rating_high=1000,
             rating = chunk["r"]
             target_time = chunk["t"]
             in_band = (rating >= int(rating_low)) & (rating < int(rating_high))
+            if blocked.size:
+                positions = np.searchsorted(blocked, chunk["g"])
+                clipped = np.minimum(positions, len(blocked) - 1)
+                blocked_mask = (positions < len(blocked)) & (blocked[clipped] == chunk["g"])
+                in_band &= ~blocked_mask
             train_mask = in_band & (target_time < valid_start)
             valid_mask = in_band & (target_time >= valid_start) & (target_time < valid_end)
 
@@ -120,6 +134,8 @@ def prepare_rating_band(source, output, rating_low=500, rating_high=1000,
         "source_sha256": _sha256(source),
         "target_rating_field": "focal player's pre-target rating proxy r",
         "rating_policy": "mixed_rating_proxy_v1",
+        "blocked_game_ids_sha256": blocked_sha,
+        "blocked_game_ids_count": int(len(blocked)),
         "train": {"views": counts["train"], "games": len(train_games),
                   "players": len(train_players), "labels_wdl": labels["train"].tolist()},
         "validation": {"views": counts["validation"], "games": len(valid_games),
@@ -142,9 +158,12 @@ def main():
     parser.add_argument("--rating-high", type=int, default=1000)
     parser.add_argument("--validation-start", default="2025-10-01")
     parser.add_argument("--validation-end", default="2025-11-01")
+    parser.add_argument("--blocked-game-ids", type=Path,
+        help="optional packed little-endian int64 IDs to exclude as target games")
     args = parser.parse_args()
     result = prepare_rating_band(args.source, args.out, args.rating_low,
-        args.rating_high, args.validation_start, args.validation_end)
+        args.rating_high, args.validation_start, args.validation_end,
+        blocked_game_ids=args.blocked_game_ids)
     print(json.dumps(result, indent=2), flush=True)
 
 

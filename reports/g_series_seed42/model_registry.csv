@@ -1,0 +1,7 @@
+model_id,series,rating_band,parameters,train_views,validation_views,views_per_parameter,legacy_model_id,checkpoint,config,status
+G0-500,G,"[0,500)",4227,156386,10501,36.99,,runs/g_series_seed42/G0-500/model.pt,configs/experiments/g_0_500_seed42.json,pending
+G500-1000,G,"[500,1000)",40003,1182272,88432,29.55,N15U_500_1000_seed42,runs/rating_band_500_1000_seed42/N15U/model.pt,,completed_legacy
+G1000-1500,G,"[1000,1500)",23139,803275,76692,34.72,,runs/g_series_seed42/G1000-1500/model.pt,configs/experiments/g_1000_1500_seed42.json,pending
+G1500-2000,G,"[1500,2000)",15867,503987,55082,31.77,,runs/g_series_seed42/G1500-2000/model.pt,configs/experiments/g_1500_2000_seed42.json,pending
+G2000-2500,G,"[2000,2500)",15867,516889,47447,32.58,,runs/g_series_seed42/G2000-2500/model.pt,configs/experiments/g_2000_2500_seed42.json,pending
+G2500-3000,G,"[2500,3000)",15867,523055,65155,32.96,,runs/g_series_seed42/G2500-3000/model.pt,configs/experiments/g_2500_3000_seed42.json,pending
