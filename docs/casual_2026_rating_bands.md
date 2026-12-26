@@ -1,16 +1,21 @@
-# 2026 casual Blitz rating band collection
+# 2026 casual Blitz rating-band test sets
 
-This pipeline builds two exact size datasets from 2026 rated Standard Blitz games:
-focal rating 500–999 and 1000–1499, with 150,000 valid player views per band.
+The target is six exact-size datasets from 2026 rated Standard Blitz games, each
+with 150,000 valid player views: `[0, 500)`, `[500, 1000)`, `[1000, 1500)`,
+`[1500, 2000)`, `[2000, 2500)`, and `[2500, 3000)`. The `3000+` band is omitted.
+The first two buckets are already built. The all-band pass reuses saved monthly
+archive caches, including TT-participant histories while excluding TT game IDs
+as targets.
 
 ## Collection design
 
-The planner reads the existing 2025 `final_train` pack and `indexes/games.sqlite`.
-It estimates useful 2026 account-months from valid 2025 15-game windows, then
-selects only a sparse set of account-month requests. It does not request all
-months for every account. The current queue uses a 1.5 forecast multiplier and
-seed 42; the final packer checks real 2026 windows and selects exactly 150,000
-views in each band.
+The planner reads existing 2025 account-view windows and the indexed 2026
+archive cache. It estimates useful account-months, then requests only selected
+monthly archives. For `[0, 500)`, it also samples low-rated opponents observed
+in cached non-tournament games, since the existing core cohort did not contain
+enough low-band candidates. It does not request all months for every account.
+The final packer checks real 15-game windows and selects exactly 150,000 views
+in each band.
 
 Only the requested monthly archive URL is called. The collector does not first
 request `/archives` for each account. Requests remain serial, use a persistent
@@ -24,6 +29,10 @@ excluded. Unknown or unavailable 2026 months are recorded as history gaps, so a
 window cannot silently cross an uncollected month. The pack uses the
 `mixed_rating_proxy_v1` rating policy: the focal player's most recent rating
 before the target and the opponent's rating reported after the target.
+
+For the low-band expansion, the opponent's recorded postgame rating is used
+only to discover candidate accounts. Final inclusion in `[0, 500)` is decided
+from each target player's own pregame rating proxy during packing.
 
 ## Commands
 
@@ -53,8 +62,8 @@ python -m data_processing.build_casual_rating_band_dataset \
 ```
 
 The planner writes `plan.json`, `roster.csv`, and an account-month audit CSV.
-The builder writes candidate windows, exact size `train.bin` files under
-`buckets/500_1000/` and `buckets/1000_1500/`, plus an aggregate manifest and
+The builder writes candidate windows, exact size `train.bin` files under the
+six `buckets/{low}_{high}/` directories, plus an aggregate manifest and
 summary. Raw archives, account lists, SQLite copies, and binary packs stay out
 of Git.
 

@@ -61,11 +61,29 @@ def _write_events(db_path, tt_db, out, end_date):
 
 def _mark_unknown_months(db_path, raw_root, roster_paths, extra_months=None):
     requested = {}
+    marker_by_name = {}
+    for marker in Path(raw_root).glob("*/index.json"):
+        try:
+            info = json.loads(marker.read_text(encoding="utf-8"))
+            pid = int(info["pid"])
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        for name in (info.get("username"), info.get("alias"),
+                     info.get("original_username"), info.get("canonical_username")):
+            if name:
+                marker_by_name[str(name).strip().lower()] = pid
     for roster_path in roster_paths:
         with Path(roster_path).open(encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle):
-                requested.setdefault(int(row["player_id"]), set()).update(
-                    json.loads(row["requested_months"]))
+                player_id = str(row.get("player_id") or "").strip()
+                if player_id:
+                    pid = int(player_id)
+                else:
+                    username = str(row.get("canonical_username") or row.get("username") or "").strip().lower()
+                    pid = marker_by_name.get(username)
+                    if pid is None:
+                        continue
+                requested.setdefault(pid, set()).update(json.loads(row["requested_months"]))
     cached_months = {int(pid): set(map(str, months)) for pid, months in (extra_months or {}).items()}
     for pid, months in cached_months.items():
         requested.setdefault(int(pid), set()).update(map(str, months))
