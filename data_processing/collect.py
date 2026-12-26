@@ -553,7 +553,9 @@ def main():
                     player_id=known_names[username]; ids.add(player_id); state="ALREADY_IN_PILOT"
                     known_aliases[username]=player_id; skipped_cached+=1
                 elif username in permanent:
-                    state="PERMANENT_410"; failed=1; failed_accounts+=1
+                    state="PERMANENT_410"
+                elif username in unresolved and unresolved[username].get("terminal"):
+                    state="MISSING_PROFILE"
                 else:
                     try:
                         requested_months=None
@@ -580,7 +582,10 @@ def main():
                                 if name: cached_names[str(name).lower()]=info
                     except GoneError as exc:
                         state="PERMANENT_410"; permanent[username]={"reason":str(exc),"recorded":datetime.now(timezone.utc).isoformat()}
-                        failed=1; failed_accounts+=1; last_error=f"{username}: {exc}"
+                    except MissingArchiveError as exc:
+                        state="MISSING_PROFILE"
+                        unresolved[username]={"reason":str(exc),"terminal":True,
+                            "last_attempt":datetime.now(timezone.utc).isoformat()}
                     except RateLimitPause:
                         processed=position-1; progress(force=True); raise
                     except (ValueError,KeyError,TypeError,OSError) as exc:

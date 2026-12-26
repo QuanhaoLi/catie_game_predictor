@@ -14,7 +14,8 @@ import numpy as np
 from data_processing.pack import readbin
 
 
-BANDS = ((500, 1000), (1000, 1500))
+BANDS = ((0, 500), (500, 1000), (1000, 1500),
+         (1500, 2000), (2000, 2500), (2500, 3000))
 
 
 def _month_start(year, month):
@@ -27,7 +28,8 @@ def _hash(seed, *parts):
 
 def build_plan(db_path, train_bin, out_dir, target_views=150_000,
                forecast_multiplier=1.5, max_months_per_player=3, seed=42,
-               exclude_roster=None, bands=None):
+               exclude_roster=None, bands=None, tt_cache_db=None,
+               include_noncore=False):
     """Select sparse account-months, forecasting with eligible 2025 target yields.
 
     Each source month in 2025 maps to the same month in 2026. A candidate is a
@@ -37,9 +39,11 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
     """
     db = sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True)
     players = {}
-    for pid, username, canonical, is_core in db.execute(
-            "SELECT pid,username,canonical_username,coalesce(is_core_player,1) FROM players"):
-        if is_core and username:
+    player_sql = "SELECT pid,username,canonical_username,coalesce(is_core_player,1) FROM players"
+    if not include_noncore:
+        player_sql += " WHERE coalesce(is_core_player,1)=1"
+    for pid, username, canonical, is_core in db.execute(player_sql):
+        if username:
             players[int(pid)] = (str(username).strip().lower(),
                                  str(canonical or username).strip().lower())
     start, end = _month_start(2025, 1), _month_start(2026, 1)
@@ -81,10 +85,22 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
 
     excluded = set()
     if exclude_roster:
-        with Path(exclude_roster).open(encoding="utf-8-sig") as handle:
-            for row in csv.DictReader(handle):
-                pid = int(row["player_id"])
-                excluded.update((pid, str(month)) for month in json.loads(row["requested_months"]))
+        paths = [exclude_roster] if isinstance(exclude_roster, (str, Path)) else exclude_roster
+        for exclude_path in paths:
+            with Path(exclude_path).open(encoding="utf-8-sig") as handle:
+                for row in csv.DictReader(handle):
+                    pid = int(row["player_id"])
+                    excluded.update((pid, str(month)) for month in json.loads(row["requested_months"]))
+    if tt_cache_db:
+        cache = sqlite3.connect(Path(tt_cache_db).resolve().as_uri() + "?mode=ro", uri=True)
+        cache_sql = """SELECT m.pid,m.ym FROM archive_manifest m JOIN players p USING(pid)
+                WHERE substr(m.ym,1,4)='2026' AND m.status='downloaded'"""
+        if not include_noncore:
+            cache_sql += " AND coalesce(p.is_core_player,0)=1"
+        for pid, ym in cache.execute(cache_sql):
+            if int(pid) in players:
+                excluded.add((int(pid), str(ym)))
+        cache.close()
     quota = int(np.ceil(target_views * forecast_multiplier / 12))
     selected_by_band = {}
     reports = {}
@@ -176,13 +192,19 @@ def main():
     parser.add_argument("--max-months-per-player", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-roster", type=Path,
+        action="append", default=[],
         help="exclude every account-month already present in another queue roster")
-    parser.add_argument("--bands", nargs="+", choices=("500-1000", "1000-1500"),
+    parser.add_argument("--tt-cache-db", type=Path,
+        help="also exclude 2026 account-months already present in the TT archive index")
+    parser.add_argument("--include-noncore",action="store_true",
+        help="allow account-month candidates from non-core indexed players")
+    parser.add_argument("--bands", nargs="+", choices=tuple(f"{lo}-{hi}" for lo, hi in BANDS),
         help="rating buckets to plan; defaults to both")
     args = parser.parse_args()
     bands = None if not args.bands else tuple(tuple(map(int, value.split("-"))) for value in args.bands)
     result = build_plan(args.db, args.train_bin, args.out, args.target_views,
-        args.forecast_multiplier, args.max_months_per_player, args.seed, args.exclude_roster, bands)
+        args.forecast_multiplier, args.max_months_per_player, args.seed, args.exclude_roster,
+        bands, args.tt_cache_db, args.include_noncore)
     print(json.dumps(result, indent=2), flush=True)
 
 

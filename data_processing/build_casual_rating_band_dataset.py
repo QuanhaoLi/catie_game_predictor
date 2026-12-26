@@ -17,7 +17,8 @@ from data_processing.pack import ROW, pack, readbin
 from data_processing.rating_history import build_history, build_proxy
 
 
-BANDS = ((500, 1000), (1000, 1500))
+BANDS = ((0, 500), (500, 1000), (1000, 1500),
+         (1500, 2000), (2000, 2500), (2500, 3000))
 TARGET_EID = 20261225
 
 
@@ -58,13 +59,16 @@ def _write_events(db_path, tt_db, out, end_date):
     return len(rows)
 
 
-def _mark_unknown_months(db_path, raw_root, roster_paths):
+def _mark_unknown_months(db_path, raw_root, roster_paths, extra_months=None):
     requested = {}
     for roster_path in roster_paths:
         with Path(roster_path).open(encoding="utf-8-sig") as handle:
             for row in csv.DictReader(handle):
                 requested.setdefault(int(row["player_id"]), set()).update(
                     json.loads(row["requested_months"]))
+    cached_months = {int(pid): set(map(str, months)) for pid, months in (extra_months or {}).items()}
+    for pid, months in cached_months.items():
+        requested.setdefault(int(pid), set()).update(map(str, months))
     db = sqlite3.connect(db_path)
     marked = 0
     for pid, months in requested.items():
@@ -75,7 +79,7 @@ def _mark_unknown_months(db_path, raw_root, roster_paths):
         for month in range(1, 13):
             ym = f"2026-{month:02d}"
             meta = info.get("months", {}).get(ym, {})
-            if ym in months and meta.get("sha256"):
+            if ym in cached_months.get(pid, set()) or (ym in months and meta.get("sha256")):
                 db.execute("DELETE FROM gaps WHERE pid=? AND ym=?", (pid, ym))
             else:
                 reason = "archive_not_requested" if ym not in months else "archive_confirmed_missing"
@@ -84,6 +88,81 @@ def _mark_unknown_months(db_path, raw_root, roster_paths):
     db.commit()
     db.close()
     return marked
+
+
+def _merge_tt_archive_cache(db_path, tt_db):
+    """Reuse downloaded participant archives and history from the TT index."""
+    if not tt_db or not Path(tt_db).is_file():
+        return {"players": 0, "downloaded_months": 0, "mismatched_duplicate_games": 0}, {}
+    db = sqlite3.connect(db_path)
+    db.execute("ATTACH DATABASE ? AS tt", (str(Path(tt_db).resolve()),))
+    db.execute("INSERT OR IGNORE INTO players SELECT * FROM tt.players")
+    db.execute("INSERT OR IGNORE INTO spans SELECT * FROM tt.spans")
+    db.execute("""CREATE TEMP TABLE tt_archive_months(
+        pid INTEGER,ym TEXT,status TEXT,sha256 TEXT,game_count INTEGER,error TEXT,
+        PRIMARY KEY(pid,ym))""")
+    db.execute("""INSERT INTO tt_archive_months
+        SELECT a.pid,a.ym,a.status,a.sha256,a.game_count,a.error
+        FROM tt.archive_manifest a
+        WHERE a.ym>='2024-01' AND a.ym<'2027-01'""")
+    downloaded = db.execute("SELECT count(*) FROM tt_archive_months WHERE status='downloaded'").fetchone()[0]
+    compared = db.execute("""SELECT count(DISTINCT t.g) FROM tt.games t
+        JOIN main.games m USING(g) JOIN tt.archive_membership am ON am.g=t.g
+        JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'""").fetchone()[0]
+    differing = db.execute("""SELECT count(DISTINCT t.g) FROM tt.games t JOIN main.games m USING(g)
+        JOIN tt.archive_membership am ON am.g=t.g
+        JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'
+        WHERE NOT (m.wn IS t.wn AND m.bn IS t.bn AND m.start IS t.start AND m.finish IS t.finish
+          AND m.base IS t.base AND m.inc IS t.inc AND m.yw IS t.yw AND m.jw IS t.jw
+          AND m.jb IS t.jb AND m.hw IS t.hw AND m.hb IS t.hb AND m.rated IS t.rated
+          AND m.tour IS t.tour AND m.bad IS t.bad)""").fetchone()[0]
+    if differing:
+        db.execute("""UPDATE main.games SET conflict=1 WHERE g IN (
+          SELECT t.g FROM tt.games t JOIN main.games m USING(g)
+          JOIN tt.archive_membership am ON am.g=t.g
+          JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'
+          WHERE NOT (m.wn IS t.wn AND m.bn IS t.bn AND m.start IS t.start AND m.finish IS t.finish
+            AND m.base IS t.base AND m.inc IS t.inc AND m.yw IS t.yw AND m.jw IS t.jw
+            AND m.jb IS t.jb AND m.hw IS t.hw AND m.hb IS t.hb AND m.rated IS t.rated
+            AND m.tour IS t.tour AND m.bad IS t.bad))""")
+    db.execute("""INSERT OR IGNORE INTO games
+        SELECT DISTINCT g.* FROM tt.games g
+        JOIN tt.archive_membership am ON am.g=g.g
+        JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'""")
+    db.execute("""INSERT OR IGNORE INTO owners(pid,g,side)
+        SELECT DISTINCT o.pid,o.g,o.side FROM tt.owners o
+        JOIN tt.archive_membership am ON am.pid=o.pid AND am.g=o.g
+        JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'""")
+    db.execute("""INSERT OR IGNORE INTO archive_membership(pid,g,ym)
+        SELECT am.pid,am.g,am.ym FROM tt.archive_membership am
+        JOIN tt_archive_months c ON c.pid=am.pid AND c.ym=am.ym AND c.status='downloaded'""")
+    db.execute("""INSERT OR IGNORE INTO archive_manifest(pid,ym,status,sha256,game_count,error)
+        SELECT pid,ym,status,sha256,game_count,error FROM tt_archive_months""")
+    extra_months = {}
+    pids = [row[0] for row in db.execute("SELECT DISTINCT pid FROM tt_archive_months").fetchall()]
+    calendar_months = [f"{year:04d}-{month:02d}" for year in range(2024, 2027)
+                       for month in range(1, 13)]
+    for pid in pids:
+        for ym in calendar_months:
+            known = db.execute("SELECT status FROM archive_manifest WHERE pid=? AND ym=?",
+                               (pid, ym)).fetchone()
+            if known and known[0] == "downloaded":
+                db.execute("DELETE FROM gaps WHERE pid=? AND ym=?", (pid, ym))
+            else:
+                db.execute("INSERT OR REPLACE INTO gaps(pid,ym,reason) VALUES (?,?,?)",
+                           (pid, ym, "archive_not_downloaded_in_merged_snapshot"))
+        known = {ym for (ym,) in db.execute(
+            "SELECT ym FROM archive_manifest WHERE pid=? AND ym LIKE '2026-%' AND status='downloaded'", (pid,))}
+        if known:
+            extra_months[int(pid)] = known
+    db.commit()
+    game_rows = db.execute("SELECT count(*) FROM games WHERE start>=? AND start<?",
+        (_utc_stamp("2026-01-01"), _utc_stamp("2027-01-01"))).fetchone()[0]
+    players = len(pids)
+    db.close()
+    return {"players": players, "downloaded_months": int(downloaded),
+            "tt_games_overlapping_main": int(compared), "mismatched_duplicate_games": int(differing),
+            "main_2026_game_rows_after_merge": int(game_rows)}, extra_months
 
 
 def _extract_exact(input_path, output_dir, target_views, seed):
@@ -159,7 +238,8 @@ def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
     out_dir.mkdir(parents=True)
     index(raw_root, work_db, append=True, complete_only=True, finalize=True, cohort=roster,
           is_core_player=True)
-    marked_gaps = _mark_unknown_months(work_db, raw_root, (roster, *extra_rosters))
+    tt_cache_summary, tt_cache_months = _merge_tt_archive_cache(work_db, tt_db)
+    marked_gaps = _mark_unknown_months(work_db, raw_root, (roster, *extra_rosters), tt_cache_months)
 
     metadata = out_dir / "metadata"
     metadata.mkdir()
@@ -179,6 +259,7 @@ def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
         "history": "15 continuous account-view games; unrequested or missing 2026 months are explicit gaps",
         "sampling": f"exact {target_views} views per bucket, SHA256(seed|game_id|player_id), seed={seed}",
         "target_games_in_event_list": target_games, "explicit_unknown_month_gaps": marked_gaps,
+        "reused_tt_archive_cache": tt_cache_summary,
         "rating_buckets": sampled, "source_database": str(base_db),
         "working_database": str(work_db), "events_sha256": _sha256(events)}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

@@ -60,11 +60,12 @@ def pack(a):
              LEFT JOIN events e ON e.g=z.g
              LEFT JOIN pre p ON p.g=z.g AND p.pid=o.pid AND p.policy=?
              WHERE o.pid=? ORDER BY z.finish,z.g"""
-    player_scope=("" if a.events else "WHERE coalesce(p.is_core_player,1)=1")
+    include_noncore=bool(getattr(a,"include_noncore",False))
+    player_scope=("" if a.events or include_noncore else "WHERE coalesce(p.is_core_player,1)=1")
     scope_sql=("SELECT s.pid,s.lo,s.hi FROM spans s LEFT JOIN players p ON p.pid=s.pid "+
                player_scope+" ORDER BY s.pid")
     for pid,lo,hi in db.execute(scope_sql):
-        if not a.events and (stamp(lo)>LO or stamp(hi)<CUT):
+        if not a.events and not include_noncore and (stamp(lo)>LO or stamp(hi)<CUT):
             raise ValueError(("core coverage dates",pid,lo,hi))
         holes=[]
         for (ym,) in db.execute("SELECT ym FROM gaps WHERE pid=?",(pid,)):
@@ -158,6 +159,7 @@ def pack(a):
         "dataset_version":"blitz_wdl_v2",
         "rating_policy":a.rating_policy,
         "target_split":a.target_split,
+        "include_noncore":include_noncore,
         "pre_sha256":sha256(a.pre) if a.pre else None,
         "db":str(a.db),
     },indent=2))
@@ -171,4 +173,6 @@ if __name__=="__main__":
     p.add_argument("--target-split",choices=("both","train","development","validation","full2024_2025"),default="both")
     p.add_argument("--events")
     p.add_argument("--blocked")
+    p.add_argument("--include-noncore",action="store_true",
+        help="include non-core indexed players when generating historical target windows")
     pack(p.parse_args())
