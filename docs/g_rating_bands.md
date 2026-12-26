@@ -57,3 +57,11 @@ months before November; no new 2024 archive request is permitted.
 
 The completed seed 42 runs and their October validation scores are in
 [`reports/g_series_seed42/summary.md`](../reports/g_series_seed42/summary.md).
+
+The six G checkpoints are each evaluated on all six 2026 casual rating-band
+test buckets by `python scripts/evaluate_g_series_2026_round_robin.py`. The
+script assigns the 36 pairs round-robin across four V100 UUIDs and saves each
+prediction and metric under `runs/g_series_2026_test_seed42/results/`. The
+summary and full metrics are in
+[`reports/g_series_2026_test_seed42/summary.md`](../reports/g_series_2026_test_seed42/summary.md)
+and `summary.csv`.

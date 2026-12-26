@@ -1,0 +1,78 @@
+{
+  "created_utc": "2026-12-26T17:54:52.412901+00:00",
+  "test_manifest": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/manifest.json",
+  "test_manifest_sha256": "5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03",
+  "models": {
+    "G0-500": {
+      "checkpoint": "runs/g_series_seed42/G0-500/model.pt",
+      "sha256": "11acbc735c70c8e62ddaa76803d5e8f63e15a212a02d2c2b48894701a39489b5"
+    },
+    "G500-1000": {
+      "checkpoint": "runs/rating_band_500_1000_seed42/N15U/model.pt",
+      "sha256": "00368ea77e6a3945fbdad5b44dfcb095c6b6e681ffc881bc2fc34b758718b153"
+    },
+    "G1000-1500": {
+      "checkpoint": "runs/g_series_seed42/G1000-1500/model.pt",
+      "sha256": "5f2fdfc9d78af3b775ae04058e038b8447bb839bdcc5021b1fe129920ea47372"
+    },
+    "G1500-2000": {
+      "checkpoint": "runs/g_series_seed42/G1500-2000/model.pt",
+      "sha256": "31315db75fbc6ac78c2db133441e5c95fc7970e800cb452d531890647d0b9533"
+    },
+    "G2000-2500": {
+      "checkpoint": "runs/g_series_seed42/G2000-2500/model.pt",
+      "sha256": "786f33a18fb4d1fbe4acdce27debf815b1ff2ffe966351d71663f0eaf3182a5c"
+    },
+    "G2500-3000": {
+      "checkpoint": "runs/g_series_seed42/G2500-3000/model.pt",
+      "sha256": "1a63e7c9c342fd0da7db55bd33ea93dfff05b98fcc9ed6dc13effc735adb5e96"
+    }
+  },
+  "test_buckets": {
+    "0-500": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/0_500/train.bin",
+      "sha256": "f755cd8d05b00d94c6b71fed1f3b3dbc81f8e905c6dbc02469801d4f6548f6f8",
+      "views": 150000,
+      "games": 149851
+    },
+    "500-1000": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/500_1000/train.bin",
+      "sha256": "2bca9d425a2e94911bf1d6c0e0256dc7b6fb411aeb5d401b960058716dcd15c8",
+      "views": 150000,
+      "games": 149969
+    },
+    "1000-1500": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/1000_1500/train.bin",
+      "sha256": "e19c30d26717bfd01cb84839c99df5f51df22143d4affd7410321373e03dd5e8",
+      "views": 150000,
+      "games": 149993
+    },
+    "1500-2000": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/1500_2000/train.bin",
+      "sha256": "debfdf3aafd693ad752f30cc7c0e4df3d3ce78a18983334d6d571f6ce62386cd",
+      "views": 150000,
+      "games": 149963
+    },
+    "2000-2500": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/2000_2500/train.bin",
+      "sha256": "38b56f14f553078565e302b4e7369487ce263cd23c15279d000a6055fce94b1a",
+      "views": 150000,
+      "games": 149647
+    },
+    "2500-3000": {
+      "path": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2/buckets/2500_3000/train.bin",
+      "sha256": "71e5eabf89c3275effa08258cd9912cc7c7401209d1da0707368bd19d70601c4",
+      "views": 150000,
+      "games": 148468
+    }
+  },
+  "expected_pairs": 36,
+  "completed_pairs": 36,
+  "failed_pairs": [],
+  "gpu_uuids": [
+    "GPU-4b84b2a8-f7ca-a4ed-85a8-94eb2d198eb6",
+    "GPU-bed5ea67-3159-105e-446d-28dcb1991ede",
+    "GPU-57b7239d-a933-1516-848e-7026465e3c47",
+    "GPU-f149884f-4989-3f56-23e2-8932c7d466a8"
+  ]
+}

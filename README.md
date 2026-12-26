@@ -69,3 +69,5 @@ See [`docs/g_rating_bands.md`](docs/g_rating_bands.md) for the parameter table,
 commands and registry.
 The completed seed 42 runs and their October validation scores are in
 [`reports/g_series_seed42/summary.md`](reports/g_series_seed42/summary.md).
+All six G checkpoints were also evaluated on all six 2026 rating-band buckets;
+the 36-pair result is in [`reports/g_series_2026_test_seed42/summary.md`](reports/g_series_2026_test_seed42/summary.md).
