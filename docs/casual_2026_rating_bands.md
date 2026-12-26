@@ -60,19 +60,44 @@ of Git.
 
 If a completed first pass yields fewer than 150,000 valid views in either
 bucket, make a supplemental plan in a new directory and exclude the account
-months already requested:
+months already requested. Set each plan's `--bands` and forecast target from
+the measured shortage; a 1.5 multiplier is only a queue estimate:
 
 ```bash
 python -m data_processing.plan_casual_rating_band_queue \
   indexes/games.sqlite datasets/blitz_wdl_v2/final_train/train.bin \
-  --out raw/validation_2026_casual_bands_supplement \
-  --target-views 25000 --forecast-multiplier 1.5 \
+  --out raw/validation_2026_casual_bands_supplement_low \
+  --bands 500-1000 --target-views 110000 --forecast-multiplier 1.5 \
+  --max-months-per-player 3 --seed 43 \
+  --exclude-roster raw/validation_2026_casual_bands/roster.csv
+
+python -m data_processing.plan_casual_rating_band_queue \
+  indexes/games.sqlite datasets/blitz_wdl_v2/final_train/train.bin \
+  --out raw/validation_2026_casual_bands_supplement_mid \
+  --bands 1000-1500 --target-views 40000 --forecast-multiplier 1.5 \
   --max-months-per-player 3 --seed 43 \
   --exclude-roster raw/validation_2026_casual_bands/roster.csv
 
 python -m data_processing.collect \
-  raw/validation_2026_casual_bands_supplement/roster.csv \
+  raw/validation_2026_casual_bands_supplement_low/roster.csv \
   raw/validation_2026_casual_bands \
   --lo 2025-01 --hi 2027-01 --years 2026 \
   --limit 2201 --direct-months
+
+python -m data_processing.collect \
+  raw/validation_2026_casual_bands_supplement_mid/roster.csv \
+  raw/validation_2026_casual_bands \
+  --lo 2025-01 --hi 2027-01 --years 2026 \
+  --limit 2201 --direct-months
+
+python -m data_processing.build_casual_rating_band_dataset \
+  --base-db indexes/games.sqlite \
+  --raw-root raw/validation_2026_casual_bands \
+  --roster raw/validation_2026_casual_bands/roster.csv \
+  --extra-roster raw/validation_2026_casual_bands_supplement_low/roster.csv \
+  --extra-roster raw/validation_2026_casual_bands_supplement_mid/roster.csv \
+  --tt-db indexes/tt2026_v1.sqlite \
+  --work-db indexes/casual_2026_bands_seed42.sqlite --reuse-work-db \
+  --out datasets/experiments/casual_2026_rating_bands_seed42_v2 \
+  --end-date 2026-12-26 --target-views 150000 --seed 42
 ```

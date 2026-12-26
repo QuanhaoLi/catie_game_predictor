@@ -58,11 +58,13 @@ def _write_events(db_path, tt_db, out, end_date):
     return len(rows)
 
 
-def _mark_unknown_months(db_path, raw_root, roster_path):
+def _mark_unknown_months(db_path, raw_root, roster_paths):
     requested = {}
-    with Path(roster_path).open(encoding="utf-8-sig") as handle:
-        for row in csv.DictReader(handle):
-            requested[int(row["player_id"])] = set(json.loads(row["requested_months"]))
+    for roster_path in roster_paths:
+        with Path(roster_path).open(encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                requested.setdefault(int(row["player_id"]), set()).update(
+                    json.loads(row["requested_months"]))
     db = sqlite3.connect(db_path)
     marked = 0
     for pid, months in requested.items():
@@ -131,9 +133,11 @@ def _extract_exact(input_path, output_dir, target_views, seed):
 
 
 def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
-                  end_date="2026-12-26", target_views=150_000, seed=42):
+                  end_date="2026-12-26", target_views=150_000, seed=42,
+                  extra_rosters=(), reuse_work_db=False):
     base_db, raw_root, roster = map(Path, (base_db, raw_root, roster))
     work_db, out_dir = Path(work_db), Path(out_dir)
+    extra_rosters = tuple(map(Path, extra_rosters))
     progress_path = raw_root / "progress.json"
     if not progress_path.is_file():
         raise FileNotFoundError("collector progress is missing")
@@ -142,14 +146,20 @@ def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
         raise RuntimeError("collection is still running or incomplete")
     if progress.get("failed_accounts", 0):
         raise RuntimeError("collection has failed accounts; inspect progress before packing")
-    if work_db.exists() or out_dir.exists():
-        raise FileExistsError("refusing to overwrite an existing working database or dataset")
-    work_db.parent.mkdir(parents=True, exist_ok=True)
+    if out_dir.exists():
+        raise FileExistsError("refusing to overwrite an existing dataset")
+    if reuse_work_db:
+        if not work_db.is_file():
+            raise FileNotFoundError("reuse requested but working database is missing")
+    else:
+        if work_db.exists():
+            raise FileExistsError("refusing to overwrite an existing working database")
+        work_db.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(base_db, work_db)
     out_dir.mkdir(parents=True)
-    shutil.copy2(base_db, work_db)
     index(raw_root, work_db, append=True, complete_only=True, finalize=True, cohort=roster,
           is_core_player=True)
-    marked_gaps = _mark_unknown_months(work_db, raw_root, roster)
+    marked_gaps = _mark_unknown_months(work_db, raw_root, (roster, *extra_rosters))
 
     metadata = out_dir / "metadata"
     metadata.mkdir()
@@ -201,9 +211,14 @@ def main():
     parser.add_argument("--end-date", default="2026-12-26")
     parser.add_argument("--target-views", type=int, default=150_000)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--extra-roster", type=Path, action="append", default=[],
+        help="additional account-month queue CSV used to reconstruct requested history coverage")
+    parser.add_argument("--reuse-work-db", action="store_true",
+        help="append new archives into an existing working DB instead of copying the base DB")
     args = parser.parse_args()
     result = build_dataset(args.base_db, args.raw_root, args.roster, args.tt_db,
-        args.work_db, args.out, args.end_date, args.target_views, args.seed)
+        args.work_db, args.out, args.end_date, args.target_views, args.seed,
+        args.extra_roster, args.reuse_work_db)
     print(json.dumps(result, indent=2), flush=True)
 
 

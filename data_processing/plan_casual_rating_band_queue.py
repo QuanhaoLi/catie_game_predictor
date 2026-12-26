@@ -27,7 +27,7 @@ def _hash(seed, *parts):
 
 def build_plan(db_path, train_bin, out_dir, target_views=150_000,
                forecast_multiplier=1.5, max_months_per_player=3, seed=42,
-               exclude_roster=None):
+               exclude_roster=None, bands=None):
     """Select sparse account-months, forecasting with eligible 2025 target yields.
 
     Each source month in 2025 maps to the same month in 2026. A candidate is a
@@ -55,7 +55,12 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
 
     rows = readbin(train_bin)
     month_edges = np.array([_month_start(2025, m) for m in range(1, 13)] + [end], dtype=np.int64)
-    counts = {band: defaultdict(Counter) for band in BANDS}
+    if bands is None:
+        bands = BANDS
+    bands = tuple(bands)
+    if not bands or any(band not in BANDS for band in bands):
+        raise ValueError("bands must be selected from 500-1000 and 1000-1500")
+    counts = {band: defaultdict(Counter) for band in bands}
     for offset in range(0, len(rows), 250_000):
         block = rows[offset:offset + 250_000]
         game_ids = block["g"]
@@ -64,7 +69,7 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
         allowed = (loc < len(eligible)) & (eligible[clipped] == game_ids)
         month_idx = np.searchsorted(month_edges, block["t"], side="right") - 1
         base = allowed & (block["t"] >= start) & (block["t"] < end) & (month_idx >= 0) & (month_idx < 12)
-        for band in BANDS:
+        for band in bands:
             mask = base & (block["r"] >= band[0]) & (block["r"] < band[1])
             if not np.any(mask):
                 continue
@@ -83,7 +88,7 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
     quota = int(np.ceil(target_views * forecast_multiplier / 12))
     selected_by_band = {}
     reports = {}
-    for band in BANDS:
+    for band in bands:
         chosen = []
         use_by_pid = Counter()
         month_reports = []
@@ -145,7 +150,7 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
     with detail.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=("username", "canonical_username", "player_id", "month", "historical_views", "band"))
         writer.writeheader()
-        for band in BANDS:
+        for band in bands:
             writer.writerows(selected_by_band[band])
     unique_requests = {(item["player_id"], item["month"])
         for chosen in selected_by_band.values() for item in chosen}
@@ -172,9 +177,12 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--exclude-roster", type=Path,
         help="exclude every account-month already present in another queue roster")
+    parser.add_argument("--bands", nargs="+", choices=("500-1000", "1000-1500"),
+        help="rating buckets to plan; defaults to both")
     args = parser.parse_args()
+    bands = None if not args.bands else tuple(tuple(map(int, value.split("-"))) for value in args.bands)
     result = build_plan(args.db, args.train_bin, args.out, args.target_views,
-        args.forecast_multiplier, args.max_months_per_player, args.seed, args.exclude_roster)
+        args.forecast_multiplier, args.max_months_per_player, args.seed, args.exclude_roster, bands)
     print(json.dumps(result, indent=2), flush=True)
 
 
