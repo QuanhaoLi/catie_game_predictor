@@ -162,6 +162,30 @@ class CollectionResumeTests(unittest.TestCase):
         self.assertIn("2026-01",final["months"])
         self.assertNotIn("2026-02",final["months"])
 
+    def test_direct_month_mode_skips_archive_index_and_marks_404_terminal(self):
+        calls=[]
+        archived={"pid":1,"username":"sample","canonical_username":"sample",
+            "alias":"sample","lo":"2025-01","hi":"2027-01","status":"complete",
+            "available_months":[],"months":{}}
+        def fake_bytes(path):
+            calls.append(path)
+            if path.endswith("/2026/02"):
+                raise collect.MissingArchiveError(path+" HTTP 404")
+            if path.endswith("/2026/01"):
+                return json.dumps({"games":[self.game(902,"2026-01")]}).encode()
+            raise AssertionError(path)
+        with patch.object(collect,"get",side_effect=AssertionError("must not request /archives")),\
+             patch.object(collect,"get_bytes",fake_bytes):
+            with collect.ArchiveWriter() as writer:
+                result=collect.fetch_months(self.row,self.root,"2025-01","2027-01",
+                    writer=writer,years=("2025",),cached_info=archived,
+                    requested_months=("2026-01","2026-02"),direct_months=True)
+        self.assertEqual(result[1],0)
+        self.assertEqual(calls,["player/sample/games/2026/01","player/sample/games/2026/02"])
+        final=json.loads((self.root/"1"/"index.json").read_text())
+        self.assertTrue(final["months"]["2026-02"]["missing"])
+        self.assertTrue(final["months"]["2026-02"]["terminal"])
+
     def test_exact_pilot_username_skips_profile_request(self):
         roster=Path(self.tmp.name)/"cohort.csv"
         roster.write_text("username,sources\nsample,TT\n",encoding="utf-8")

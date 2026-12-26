@@ -30,6 +30,9 @@ METRIC_LOCK = threading.Lock()
 class GoneError(ValueError):
     """Permanent HTTP 410 response; this URL must not be requested again."""
 
+class MissingArchiveError(ValueError):
+    """HTTP 404 for a player-month that has no public archive."""
+
 class RateLimitPause(RuntimeError):
     """Persistent HTTP 429; stop cleanly and resume from saved manifests later."""
 
@@ -106,6 +109,8 @@ def request(path,parse_json=True):
             raise SystemExit(f"HTTP {r.status_code}: stop and check access")
         elif r.status_code == 410:
             raise GoneError(f"{path} HTTP 410")
+        elif r.status_code == 404:
+            raise MissingArchiveError(f"{path} HTTP 404")
         elif r.status_code == 429:
             delay=max(60.0,_retry_after(r.headers.get("Retry-After","60")))
             if i == 5:
@@ -241,7 +246,7 @@ def _available_months(canonical,old,lo,hi):
     return sorted(found_months)
 
 def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
-                 years=("2025",),cached_info=None,requested_months=None):
+                 years=("2025",),cached_info=None,requested_months=None,direct_months=False):
     name=row["username"].strip().lower()
     old=dict(cached_info or {})
     if old:
@@ -259,7 +264,19 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
         return pid,0,0,0,0,0,0,True
     home=Path(root)/str(pid); marker=home/"index.json"
     if marker.exists(): old=json.loads(marker.read_text())
-    avail=_available_months(canonical,old,lo,hi)
+    requested=set()
+    if requested_months is not None:
+        requested={str(ym).strip() for ym in requested_months}
+        malformed=[ym for ym in requested if not re.fullmatch(r"\d{4}-\d{2}",ym)]
+        if malformed: raise ValueError("bad requested archive month: "+repr(sorted(malformed)))
+        if any(ym.startswith("2024-") for ym in requested):
+            raise ValueError("2024 archive requests are disabled; reuse only existing cache")
+        if any(not lo<=ym<hi for ym in requested):
+            raise ValueError("requested archive month outside snapshot range")
+    # A quota-driven month queue already knows its exact account-month keys.
+    # In that mode, go straight to those endpoints and treat 404 as an empty
+    # month instead of spending another request on /archives for each account.
+    avail=sorted(requested) if direct_months and requested_months is not None else _available_months(canonical,old,lo,hi)
     if old and (old.get("lo"),old.get("hi"),int(old.get("pid",pid)))!=(lo,hi,pid):
         raise ValueError("new date range needs a new snapshot directory")
     months=dict(old.get("months",{})); now=datetime.now(timezone.utc).isoformat()
@@ -307,14 +324,7 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
     if "2024" in year_set:
         raise ValueError("2024 archive requests are disabled; reuse only existing cache")
     if requested_months is not None:
-        requested={str(ym).strip() for ym in requested_months}
-        malformed=[ym for ym in requested if not re.fullmatch(r"\d{4}-\d{2}",ym)]
-        if malformed: raise ValueError("bad requested archive month: "+repr(sorted(malformed)))
-        if any(ym.startswith("2024-") for ym in requested):
-            raise ValueError("2024 archive requests are disabled; reuse only existing cache")
-        if any(not lo<=ym<hi for ym in requested):
-            raise ValueError("requested archive month outside snapshot range")
-        selected=sorted(requested.intersection(avail))
+        selected=sorted(requested if direct_months else requested.intersection(avail))
     else:
         selected=sorted(ym for ym in avail if ym[:4] in year_set)
         if "2025" in year_set:
@@ -378,6 +388,9 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
         except GoneError as exc:
             months[ym]={"error":str(exc),"permanent":True}
             if on_month: on_month(pid,ym,"permanent_410",0)
+        except MissingArchiveError as exc:
+            months[ym]={"missing":True,"terminal":True,"reason":str(exc)}
+            if on_month: on_month(pid,ym,"missing",0)
         except (ValueError,KeyError) as exc:
             months[ym]={"error":str(exc)}; failed+=1
             if on_month: on_month(pid,ym,"failed",0)
@@ -389,7 +402,8 @@ def fetch_months(row,root,lo,hi,on_month=None,known_player_ids=None,writer=None,
     record["status"]="partial" if selected_retryable>0 else ("complete_with_410" if permanent else "complete")
     record["failed_months"]=sum("error" in m and not m.get("permanent") for m in months.values())
     record["permanent_410_months"]=permanent
-    record["completed_months"]=sum("sha256" in m or bool(m.get("permanent")) for m in months.values())
+    record["completed_months"]=sum("sha256" in m or bool(m.get("permanent")) or bool(m.get("missing"))
+                                   for m in months.values())
     record["retrieved"]=datetime.now(timezone.utc).isoformat(); record["months"]=months
     atomic(marker,json.dumps(record,indent=2).encode())
     rows=sum(int(m.get("api_games",m.get("games",0))) for ym,m in months.items() if ym in selected)
@@ -429,6 +443,8 @@ def main():
     p.add_argument("--limit",type=int,default=500); p.add_argument("--offset",type=int,default=0)
     p.add_argument("--known-player-ids",type=Path)
     p.add_argument("--years",default="2025",help="comma-separated archive years to fetch")
+    p.add_argument("--direct-months",action="store_true",
+        help="request only roster requested_months directly; 404 months are terminal empty months")
     a=p.parse_args()
     if a.lo>=a.hi or a.limit<1 or a.offset<0: p.error("check dates or limit")
     a.root.mkdir(parents=True,exist_ok=True)
@@ -549,7 +565,8 @@ def main():
                                 raise ValueError("requested_months must be a JSON list for "+username)
                         (player_id,failed,account_rows,account_months,reused,downloaded,raw_size,known_pilot)=fetch_months(
                             rows[username],a.root,a.lo,a.hi,on_month,known_ids,writer,years,
-                            cached_names.get(username),requested_months=requested_months)
+                            cached_names.get(username),requested_months=requested_months,
+                            direct_months=a.direct_months)
                         ids.add(player_id)
                         if known_pilot:
                             state="ALREADY_IN_PILOT"; known_aliases[username]=player_id; skipped_cached+=1
