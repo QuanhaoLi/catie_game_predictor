@@ -174,7 +174,7 @@ def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
     candidate = candidate_dir / "test.bin"
     sampled = _extract_exact(candidate, out_dir / "buckets", target_views, seed)
     manifest = {"schema": "casual_2026_rating_bands_v1", "rating_policy": "mixed_rating_proxy_v1",
-        "target_scope": "rated Standard Blitz, non-tournament, 2026-01-01 through " + end_date,
+        "target_scope": "rated Standard Blitz, non-tournament; start >= 2026-01-01 UTC and finish < " + end_date + " UTC (exclusive)",
         "test_exclusion": "all game IDs present in indexes/tt2026_v1.sqlite tt_games",
         "history": "15 continuous account-view games; unrequested or missing 2026 months are explicit gaps",
         "sampling": f"exact {target_views} views per bucket, SHA256(seed|game_id|player_id), seed={seed}",
@@ -184,7 +184,7 @@ def build_dataset(base_db, raw_root, roster, tt_db, work_db, out_dir,
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     lines = ["# 2026 Casual Blitz Rating Band Dataset", "",
         "Target views use a 15-game rolling history, focal pregame rating, and opponent postgame rating under `mixed_rating_proxy_v1`.",
-        "Targets are rated Standard Blitz games with no tournament marker; all IDs listed in the 2026 Titled Tuesday index are excluded.",
+        f"Targets are rated Standard Blitz games with no tournament marker, starting on 2026-01-01 UTC and finishing before {end_date} UTC (exclusive); all IDs listed in the 2026 Titled Tuesday index are excluded.",
         "The downloaded sample used only selected player-month archive requests. Unknown months are marked as history gaps.", "",
         "| Focal rating band | Valid views before sampling | Selected views | Games | Accounts | W / D / L |",
         "|---|---:|---:|---:|---:|---:|"]
