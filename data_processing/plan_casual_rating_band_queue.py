@@ -26,7 +26,8 @@ def _hash(seed, *parts):
 
 
 def build_plan(db_path, train_bin, out_dir, target_views=150_000,
-               forecast_multiplier=1.5, max_months_per_player=3, seed=42):
+               forecast_multiplier=1.5, max_months_per_player=3, seed=42,
+               exclude_roster=None):
     """Select sparse account-months, forecasting with eligible 2025 target yields.
 
     Each source month in 2025 maps to the same month in 2026. A candidate is a
@@ -73,6 +74,12 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
                 if int(pid) in players:
                     counts[band][int(mon)][int(pid)] += 1
 
+    excluded = set()
+    if exclude_roster:
+        with Path(exclude_roster).open(encoding="utf-8-sig") as handle:
+            for row in csv.DictReader(handle):
+                pid = int(row["player_id"])
+                excluded.update((pid, str(month)) for month in json.loads(row["requested_months"]))
     quota = int(np.ceil(target_views * forecast_multiplier / 12))
     selected_by_band = {}
     reports = {}
@@ -82,7 +89,8 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
         month_reports = []
         for mon in range(12):
             candidates = counts[band].get(mon, Counter())
-            ordered = sorted(candidates, key=lambda pid: (
+            month_name = f"2026-{mon + 1:02d}"
+            ordered = sorted((pid for pid in candidates if (pid, month_name) not in excluded), key=lambda pid: (
                 -candidates[pid], _hash(seed, band[0], mon + 1, pid)))
             predicted = 0
             month_chosen = []
@@ -100,7 +108,7 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
             for pid in month_chosen:
                 username, canonical = players[pid]
                 chosen.append({"username": username, "canonical_username": canonical,
-                    "player_id": pid, "month": f"2026-{mon + 1:02d}",
+                    "player_id": pid, "month": month_name,
                     "historical_views": int(candidates[pid]), "band": f"{band[0]}-{band[1]}"})
             month_reports.append({"month": f"2026-{mon + 1:02d}",
                 "candidate_players": len(candidates), "historical_views_available": int(sum(candidates.values())),
@@ -145,6 +153,7 @@ def build_plan(db_path, train_bin, out_dir, target_views=150_000,
         "target_views_per_band": target_views, "forecast_multiplier": forecast_multiplier,
         "selection": "same-month 2025 valid 15-history player yields; rated non-tournament Blitz only",
         "rating_policy": "mixed_rating_proxy_v1",
+        "excluded_account_months": len(excluded),
         "band_player_month_rows": sum(len(x) for x in selected_by_band.values()),
         "api_calls_planned": len(unique_requests),
         "unique_accounts": len(merged), "bands": reports}
@@ -161,9 +170,11 @@ def main():
     parser.add_argument("--forecast-multiplier", type=float, default=1.5)
     parser.add_argument("--max-months-per-player", type=int, default=3)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--exclude-roster", type=Path,
+        help="exclude every account-month already present in another queue roster")
     args = parser.parse_args()
     result = build_plan(args.db, args.train_bin, args.out, args.target_views,
-        args.forecast_multiplier, args.max_months_per_player, args.seed)
+        args.forecast_multiplier, args.max_months_per_player, args.seed, args.exclude_roster)
     print(json.dumps(result, indent=2), flush=True)
 
 

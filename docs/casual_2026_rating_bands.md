@@ -57,3 +57,22 @@ The builder writes candidate windows, exact size `train.bin` files under
 `buckets/500_1000/` and `buckets/1000_1500/`, plus an aggregate manifest and
 summary. Raw archives, account lists, SQLite copies, and binary packs stay out
 of Git.
+
+If a completed first pass yields fewer than 150,000 valid views in either
+bucket, make a supplemental plan in a new directory and exclude the account
+months already requested:
+
+```bash
+python -m data_processing.plan_casual_rating_band_queue \
+  indexes/games.sqlite datasets/blitz_wdl_v2/final_train/train.bin \
+  --out raw/validation_2026_casual_bands_supplement \
+  --target-views 25000 --forecast-multiplier 1.5 \
+  --max-months-per-player 3 --seed 43 \
+  --exclude-roster raw/validation_2026_casual_bands/roster.csv
+
+python -m data_processing.collect \
+  raw/validation_2026_casual_bands_supplement/roster.csv \
+  raw/validation_2026_casual_bands \
+  --lo 2025-01 --hi 2027-01 --years 2026 \
+  --limit 2201 --direct-months
+```
