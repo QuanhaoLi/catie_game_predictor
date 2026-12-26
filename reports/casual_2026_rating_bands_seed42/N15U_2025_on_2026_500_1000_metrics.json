@@ -1,0 +1,35 @@
+{
+  "checkpoint": "runs/rating_band_500_1000_seed42/N15U/model.pt",
+  "checkpoint_sha256": "00368ea77e6a3945fbdad5b44dfcb095c6b6e681ffc881bc2fc34b758718b153",
+  "data": "datasets/experiments/casual_2026_rating_bands_seed42_v2/buckets/500_1000/train.bin",
+  "data_sha256": "247639159ec0bf320a0aad6f9389d4c0406c745cecb7aa4145ce743a3d55ba7f",
+  "device": "cpu",
+  "metrics": {
+    "games": 149992,
+    "views": 150000,
+    "log_loss": 0.664317287270911,
+    "accuracy": 0.6545282415062137,
+    "brier": 0.40893770040503613,
+    "macro_f1": 0.4445253056951886,
+    "draw_recall": 0.0,
+    "confusion_game_weighted": [
+      [
+        48681.0,
+        0.0,
+        23925.0
+      ],
+      [
+        2751.0,
+        0.0,
+        2769.0
+      ],
+      [
+        22373.0,
+        0.0,
+        49493.0
+      ]
+    ]
+  },
+  "rating_policy": "mixed_rating_proxy_v1",
+  "note": "game-equal metrics over each target's player-view predictions"
+}
