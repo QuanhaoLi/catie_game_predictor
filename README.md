@@ -67,3 +67,5 @@ before 1 November 2025; October 2025 is the validation holdout. The 2026
 non-tournament casual Blitz files remain test sets and do not select checkpoints.
 See [`docs/g_rating_bands.md`](docs/g_rating_bands.md) for the parameter table,
 commands and registry.
+The completed seed 42 runs and their October validation scores are in
+[`reports/g_series_seed42/summary.md`](reports/g_series_seed42/summary.md).

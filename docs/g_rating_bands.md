@@ -54,3 +54,6 @@ The model registry maps `G500-1000` to the existing
 `runs/rating_band_500_1000_seed42/N15U/model.pt` checkpoint and records every
 new checkpoint separately. Any added training account-months must target 2025
 months before November; no new 2024 archive request is permitted.
+
+The completed seed 42 runs and their October validation scores are in
+[`reports/g_series_seed42/summary.md`](../reports/g_series_seed42/summary.md).
