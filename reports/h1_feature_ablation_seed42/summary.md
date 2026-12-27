@@ -59,6 +59,7 @@ The same-opponent exclusion and inter-game time-gap groups are not yet computed.
 - [Draw/winner decomposition](analysis_2026.csv)
 - [2026 analysis provenance](analysis_2026.json)
 - [CPU baseline metrics](metrics.csv)
-- [CPU baseline run record](run.json)
+- [2026 inference run manifest](run.json)
+- [CPU baseline run record](cpu_baselines_run.json)
 - Transformer run metadata is under [training](training/)
 - Predictions and checkpoints are retained on host A under `~/game_predictor/runs/h1_feature_ablation_seed42/`.

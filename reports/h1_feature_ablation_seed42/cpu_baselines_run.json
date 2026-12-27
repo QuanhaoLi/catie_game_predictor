@@ -1,0 +1,459 @@
+{
+  "config_sha256": "fb944751beff3f06613397eb25d7e89f2cb0dabf1ac16ef31b7510cc94cba0c1",
+  "train_sha256": "845c827ab11cc432741a34fffca6d3299757df4054028eceb6233518bbe97658",
+  "validation_sha256": "9199c62f91c87117895179f96f1acb19d9c169041af7b2a641ff84a07afd7f1a",
+  "train_views": 3144015,
+  "validation_views": 311077,
+  "features": [
+    "current_diff",
+    "current_mean",
+    "previous_diff",
+    "previous_mean",
+    "previous_win",
+    "previous_draw",
+    "previous_loss"
+  ],
+  "logistic_seconds": null,
+  "logistic_iterations": 13,
+  "catboost_seconds": null,
+  "catboost_best_iteration": 999,
+  "results": [
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "validation",
+      "rating_band": null,
+      "metrics": {
+        "games": 305020,
+        "views": 311077,
+        "log_loss": 0.8321451822468489,
+        "brier": 0.515684841385464,
+        "accuracy": 0.6123385351780211,
+        "macro_f1": 0.4195085368538442,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            101465.0,
+            0.0,
+            45363.5
+          ],
+          [
+            9482.5,
+            0.0,
+            7923.5
+          ],
+          [
+            55475.0,
+            0.0,
+            85310.5
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "0-500",
+      "metrics": {
+        "games": 149851,
+        "views": 150000,
+        "log_loss": 0.7739862703687417,
+        "brier": 0.486070530086728,
+        "accuracy": 0.6720008541818207,
+        "macro_f1": 0.4551919399144178,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            55301.0,
+            0.0,
+            19361.0
+          ],
+          [
+            2953.5,
+            0.0,
+            2378.5
+          ],
+          [
+            24458.0,
+            0.0,
+            45399.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "500-1000",
+      "metrics": {
+        "games": 149969,
+        "views": 150000,
+        "log_loss": 0.783990858814395,
+        "brier": 0.49400823426494034,
+        "accuracy": 0.656372316945502,
+        "macro_f1": 0.4456672689591093,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            51637.0,
+            0.0,
+            18974.5
+          ],
+          [
+            3126.0,
+            0.0,
+            2461.0
+          ],
+          [
+            26972.0,
+            0.0,
+            46798.5
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "1000-1500",
+      "metrics": {
+        "games": 149993,
+        "views": 150000,
+        "log_loss": 0.7964188407262254,
+        "brier": 0.5021158774969517,
+        "accuracy": 0.6357163334288933,
+        "macro_f1": 0.43203304660785086,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            50493.5,
+            0.0,
+            21998.0
+          ],
+          [
+            3194.0,
+            0.0,
+            2741.0
+          ],
+          [
+            26707.0,
+            0.0,
+            44859.5
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "1500-2000",
+      "metrics": {
+        "games": 149963,
+        "views": 150000,
+        "log_loss": 0.8206575011260242,
+        "brier": 0.5135341655111427,
+        "accuracy": 0.6132712735808166,
+        "macro_f1": 0.4186484817916063,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            48394.0,
+            0.0,
+            23634.0
+          ],
+          [
+            3823.5,
+            0.0,
+            3379.5
+          ],
+          [
+            27158.0,
+            0.0,
+            43574.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "2000-2500",
+      "metrics": {
+        "games": 149647,
+        "views": 150000,
+        "log_loss": 0.8682346602743022,
+        "brier": 0.5320734241442915,
+        "accuracy": 0.5900352162088114,
+        "macro_f1": 0.40730455576195296,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            47399.0,
+            0.0,
+            24707.0
+          ],
+          [
+            5553.5,
+            0.0,
+            5059.5
+          ],
+          [
+            26030.0,
+            0.0,
+            40898.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-LogisticRegression",
+      "split": "2026",
+      "rating_band": "2500-3000",
+      "metrics": {
+        "games": 148468,
+        "views": 150000,
+        "log_loss": 0.900044244823882,
+        "brier": 0.5449066999924906,
+        "accuracy": 0.5739991109195247,
+        "macro_f1": 0.3999589140973295,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            47817.5,
+            0.0,
+            22410.0
+          ],
+          [
+            7421.5,
+            0.0,
+            6410.5
+          ],
+          [
+            27005.5,
+            0.0,
+            37403.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "validation",
+      "rating_band": null,
+      "metrics": {
+        "games": 305020,
+        "views": 311077,
+        "log_loss": 0.7407810485250658,
+        "brier": 0.448811402198794,
+        "accuracy": 0.6424332830634056,
+        "macro_f1": 0.44250959007593416,
+        "draw_recall": 0.0029587498563713663,
+        "confusion_game_weighted": [
+          [
+            102983.5,
+            1.5,
+            43843.5
+          ],
+          [
+            9075.0,
+            51.5,
+            8279.5
+          ],
+          [
+            47862.5,
+            3.0,
+            92920.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "0-500",
+      "metrics": {
+        "games": 149851,
+        "views": 150000,
+        "log_loss": 0.6391888046238795,
+        "brier": 0.3888092325467715,
+        "accuracy": 0.6795416780668798,
+        "macro_f1": 0.4611594800195184,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            52307.5,
+            0.0,
+            22354.5
+          ],
+          [
+            2649.5,
+            0.0,
+            2682.5
+          ],
+          [
+            20334.5,
+            0.0,
+            49522.5
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "500-1000",
+      "metrics": {
+        "games": 149969,
+        "views": 150000,
+        "log_loss": 0.6513612287068885,
+        "brier": 0.39797658222746957,
+        "accuracy": 0.6686981976275097,
+        "macro_f1": 0.454259345904719,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            49989.5,
+            0.0,
+            20622.0
+          ],
+          [
+            2857.0,
+            0.0,
+            2730.0
+          ],
+          [
+            23476.0,
+            0.0,
+            50294.5
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "1000-1500",
+      "metrics": {
+        "games": 149993,
+        "views": 150000,
+        "log_loss": 0.6900147245547348,
+        "brier": 0.4217590239281129,
+        "accuracy": 0.6522971071983359,
+        "macro_f1": 0.4435340136339316,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            50567.0,
+            0.0,
+            21924.5
+          ],
+          [
+            3083.0,
+            0.0,
+            2852.0
+          ],
+          [
+            24293.5,
+            0.0,
+            47273.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "1500-2000",
+      "metrics": {
+        "games": 149963,
+        "views": 150000,
+        "log_loss": 0.7485725000610989,
+        "brier": 0.4575552516952331,
+        "accuracy": 0.6295586244607003,
+        "macro_f1": 0.42987076335160096,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            49166.5,
+            0.0,
+            22861.5
+          ],
+          [
+            3791.5,
+            0.0,
+            3411.5
+          ],
+          [
+            25488.0,
+            0.0,
+            45244.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "2000-2500",
+      "metrics": {
+        "games": 149647,
+        "views": 150000,
+        "log_loss": 0.8092088163435067,
+        "brier": 0.48786127083681935,
+        "accuracy": 0.6190267763470033,
+        "macro_f1": 0.4276688870685943,
+        "draw_recall": 0.0,
+        "confusion_game_weighted": [
+          [
+            48341.5,
+            0.0,
+            23764.5
+          ],
+          [
+            5319.0,
+            0.0,
+            5294.0
+          ],
+          [
+            22634.0,
+            0.0,
+            44294.0
+          ]
+        ]
+      }
+    },
+    {
+      "model_id": "H1-CatBoost",
+      "split": "2026",
+      "rating_band": "2500-3000",
+      "metrics": {
+        "games": 148468,
+        "views": 150000,
+        "log_loss": 0.8192590653129516,
+        "brier": 0.48561026850018385,
+        "accuracy": 0.6241984804806423,
+        "macro_f1": 0.4380422494539802,
+        "draw_recall": 0.003253325621746674,
+        "confusion_game_weighted": [
+          [
+            49502.0,
+            6.0,
+            20719.5
+          ],
+          [
+            6984.5,
+            45.0,
+            6802.5
+          ],
+          [
+            21272.5,
+            9.5,
+            43126.5
+          ]
+        ]
+      }
+    }
+  ],
+  "logistic_model_reused": true,
+  "catboost_model_reused": true,
+  "note": "The initial CPU fit completed and saved both models. Its first report export failed on an extra CSV field; the corrected export reused those saved models, so fit durations were not retained."
+}
