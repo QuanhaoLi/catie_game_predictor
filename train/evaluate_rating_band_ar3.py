@@ -25,8 +25,7 @@ def evaluate(checkpoint_path, data_path, out_dir, device_name="cpu"):
         history_length=history_length)
     model.load_state_dict(checkpoint["model"])
     model.to(device).eval()
-    probabilities = _predict(model, data, checkpoint["mu"], checkpoint["sd"], device,
-                             history_length=history_length)
+    probabilities = _predict(model, data, checkpoint["mu"], checkpoint["sd"], device)
     metrics = _metrics(data, probabilities)
     labels = data["y"].astype(np.int64)
     _, inverse, views_per_game = np.unique(data["g"], return_inverse=True, return_counts=True)

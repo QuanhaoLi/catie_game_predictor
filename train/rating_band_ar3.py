@@ -48,8 +48,8 @@ class N15WDL(nn.Module):
                  dropout=DROPOUT, history_length=HISTORY):
         super().__init__()
         self.history_length = int(history_length)
-        if self.history_length not in (0, 5, 10, 15):
-            raise ValueError("history_length must be one of 0, 5, 10, 15")
+        if not 0 <= self.history_length <= HISTORY:
+            raise ValueError(f"history_length must be between 0 and {HISTORY}")
         self.width = int(width)
         self.diff_projection = nn.Linear(1, self.width)
         self.mean_projection = nn.Linear(1, self.width)
@@ -246,8 +246,8 @@ def fit(config_path, device_name="cpu"):
         torch.cuda.manual_seed_all(SEED)
     architecture = config["architecture"]
     history_length = int(architecture.get("history_length", HISTORY))
-    if history_length not in (0, 5, 10, 15):
-        raise ValueError("history_length must be one of 0, 5, 10, 15")
+    if not 0 <= history_length <= HISTORY:
+        raise ValueError(f"history_length must be between 0 and {HISTORY}")
     if int(architecture.get("sequence_length", 3 * history_length + 2)) != 3 * history_length + 2:
         raise ValueError("sequence_length does not match history_length")
     model = N15WDL(width=architecture["width"], layers=architecture["layers"],
@@ -370,7 +370,7 @@ def self_test():
     if tuple(logits.shape) != (2, 3):
         raise AssertionError("N15 output shape mismatch")
     F.cross_entropy(logits, torch.tensor([0, 2])).backward()
-    for history_length in (0, 5, 10, 15):
+    for history_length in (0, 1, 2, 3, 4, 5, 10, 15):
         gall = N15WDL(width=52, layers=3, heads=4, ffn=208, dropout=0.1,
                       history_length=history_length)
         if sum(parameter.numel() for parameter in gall.parameters()) != 102443:

@@ -57,21 +57,29 @@ The per-run checkpoints, histories, and October predictions are under `runs/gall
 
 ## Gall history-length ablation
 
-GallU (15 games) is the reference. Gall10U, Gall5U, and Gall0U were trained from scratch with uniform weights on the same all-rating train and October validation packs. All settings stayed fixed except history length. The model keeps the 47-position table and takes its trailing `3H+2` positions, so parameter count remains 102,443 for every H.
+GallU (15 games) is the reference. Gall10U, Gall5U, Gall4U, Gall3U, Gall2U, Gall1U, and Gall0U were trained from scratch with uniform weights on the same all-rating train and October validation packs. All training settings stayed fixed except history length. The model keeps the 47-position table and takes its trailing `3H+2` positions, so all variants retain 102,443 parameters.
 
-| Model | History games | Sequence length | Train views | Best epoch | October Log Loss | October Accuracy | Δ Log Loss vs GallU |
+| Model | History games | Sequence length | Train views | Best epoch | October Log Loss | October Accuracy | Δ Log Loss vs GallU (15) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| GallU | 15 | 47 | 3,144,015 | 20 | 0.740537421 | 63.617632% | 0.000000 |
-| Gall10U | 10 | 32 | 3,144,015 | 20 | 0.741922581 | 63.457000% | +0.001385 |
-| Gall5U | 5 | 17 | 3,144,015 | 20 | 0.738635169 | 63.718900% | −0.001902 |
-| Gall0U | 0 | 2 | 3,144,015 | 18 | 0.773511460 | 61.359700% | +0.032974 |
+| GallU | 15 | 47 | 3,144,015 | 20 | 0.740537421 | 63.617632% | +0.000000000 |
+| Gall10U | 10 | 32 | 3,144,015 | 20 | 0.741922581 | 63.456986% | +0.001385160 |
+| Gall5U | 5 | 17 | 3,144,015 | 20 | 0.738635169 | 63.718936% | -0.001902252 |
+| Gall4U | 4 | 14 | 3,144,015 | 20 | 0.737403800 | 63.826306% | -0.003133622 |
+| Gall3U | 3 | 11 | 3,144,015 | 20 | 0.734296469 | 63.903842% | -0.006240952 |
+| Gall2U | 2 | 8 | 3,144,015 | 18 | 0.734847619 | 63.987771% | -0.005689803 |
+| Gall1U | 1 | 5 | 3,144,015 | 20 | 0.731484322 | 64.087109% | -0.009053099 |
+| Gall0U | 0 | 2 | 3,144,015 | 18 | 0.773511460 | 61.359747% | +0.032974039 |
 
-`Δ Log Loss = H-model Log Loss − GallU (15) Log Loss`; positive values are worse. Gall0U receives only current Diff/Mean and no historical outcome tokens. These are October validation results; Gall10U/Gall5U/Gall0U were subsequently evaluated on the same six 2026 buckets, with results below.
+Gall1U has the lowest October validation Log Loss in this single seed, 0.009053 below the 15-game reference. Gall5U is 0.001902 lower than GallU; Gall10U is 0.001385 higher. This is not enough to identify an optimal history length: the comparison uses one seed and one October holdout.
 
-- [Gall history ablation summary](reports/gall_history_seed42/summary.md)
+Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall10U/Gall5U/Gall0U have been evaluated on the 2026 test buckets. Gall1U/Gall2U/Gall3U/Gall4U have October validation results only; their 2026 test inference remains pending.
+
+- [Gall history-length summary](reports/gall_history_seed42/summary.md)
 - [History ablation CSV](reports/gall_history_seed42/summary.csv)
-- [Training configs](configs/experiments/gall10_u_seed42.json), [Gall5U](configs/experiments/gall5_u_seed42.json), [Gall0U](configs/experiments/gall0_u_seed42.json)
-- [History ablation runner](scripts/run_gall_history_ablation_seed42.py)
+- [History-length run manifest](reports/gall_history_seed42/run.json)
+- [Gall1U–Gall4U configs](configs/experiments/gall1_u_seed42.json), [runner](scripts/run_gall_short_history_seed42.py)
+- [Gall1U–Gall4U output archive](runs/gall_short_history_seed42/gall_short_history_seed42_results.tar.gz)
+- [Gall10U/Gall5U/Gall0U runner](scripts/run_gall_history_ablation_seed42.py)
 
 ## 2026 test data
 
@@ -253,6 +261,7 @@ Each model × bucket pair has a `predictions.csv` with all 150,000 player-view p
 - [Gall history-length run manifest](reports/gall_history_seed42/run.json)
 - [Gall history-length runner](scripts/run_gall_history_ablation_seed42.py)
 - [Gall history-length output archive](runs/gall_history_seed42/gall_history_seed42_results.tar.gz)
+- [Gall1U–Gall4U output archive](runs/gall_short_history_seed42/gall_short_history_seed42_results.tar.gz)
 
 Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
 
