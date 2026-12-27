@@ -18,12 +18,15 @@ def evaluate(checkpoint_path, data_path, out_dir, device_name="cpu"):
     device = torch.device(device_name)
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     architecture = checkpoint.get("config", {}).get("architecture", {})
+    history_length = int(architecture.get("history_length", 15))
     model = N15WDL(width=architecture.get("width", 32),
         layers=architecture.get("layers", 3), heads=architecture.get("heads", 4),
-        ffn=architecture.get("ffn", 128), dropout=architecture.get("dropout", 0.1))
+        ffn=architecture.get("ffn", 128), dropout=architecture.get("dropout", 0.1),
+        history_length=history_length)
     model.load_state_dict(checkpoint["model"])
     model.to(device).eval()
-    probabilities = _predict(model, data, checkpoint["mu"], checkpoint["sd"], device)
+    probabilities = _predict(model, data, checkpoint["mu"], checkpoint["sd"], device,
+                             history_length=history_length)
     metrics = _metrics(data, probabilities)
     labels = data["y"].astype(np.int64)
     _, inverse, views_per_game = np.unique(data["g"], return_inverse=True, return_counts=True)
@@ -45,6 +48,7 @@ def evaluate(checkpoint_path, data_path, out_dir, device_name="cpu"):
     result = {"checkpoint": str(checkpoint_path), "checkpoint_sha256": sha256(checkpoint_path),
         "data": str(data_path), "data_sha256": sha256(data_path), "device": str(device),
         "metrics": metrics, "rating_policy": "mixed_rating_proxy_v1",
+        "history_length": history_length,
         "note": "game-equal metrics over each target's player-view predictions"}
     (out_dir / "metrics.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2), flush=True)

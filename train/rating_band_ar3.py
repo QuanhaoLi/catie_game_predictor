@@ -43,9 +43,13 @@ def atomic_json(path, value):
 
 
 class N15WDL(nn.Module):
-    """The existing 40k-parameter N architecture with 15 history games."""
-    def __init__(self, width=WIDTH, layers=LAYERS, heads=HEADS, ffn=FFN, dropout=DROPOUT):
+    """Causal AR3 model with a fixed 15-history positional table."""
+    def __init__(self, width=WIDTH, layers=LAYERS, heads=HEADS, ffn=FFN,
+                 dropout=DROPOUT, history_length=HISTORY):
         super().__init__()
+        self.history_length = int(history_length)
+        if self.history_length not in (0, 5, 10, 15):
+            raise ValueError("history_length must be one of 0, 5, 10, 15")
         self.width = int(width)
         self.diff_projection = nn.Linear(1, self.width)
         self.mean_projection = nn.Linear(1, self.width)
@@ -60,31 +64,36 @@ class N15WDL(nn.Module):
         self.head = nn.Linear(self.width, 3)
 
     def token_embeddings(self, diff, mean, result):
-        if diff.ndim != 2 or diff.shape[1] != 16 or mean.shape != diff.shape:
-            raise ValueError("diff and mean must have shape [batch, 16]")
-        if result.shape != (len(diff), 15):
-            raise ValueError("result must contain the previous 15 W/D/L values")
+        history = self.history_length
+        if diff.ndim != 2 or diff.shape[1] != history + 1 or mean.shape != diff.shape:
+            raise ValueError(f"diff and mean must have shape [batch, {history + 1}]")
+        if result.shape != (len(diff), history):
+            raise ValueError(f"result must contain {history} previous W/D/L values")
         d = self.diff_projection(diff.unsqueeze(-1))
         m = self.mean_projection(mean.unsqueeze(-1))
         r = self.result_embedding(result.long())
-        history = torch.stack((d[:, :15], m[:, :15], r), dim=2).reshape(len(diff), 45, self.width)
-        target = torch.stack((d[:, 15], m[:, 15]), dim=1)
-        return torch.cat((history, target), dim=1)
+        history_tokens = torch.stack((d[:, :history], m[:, :history], r), dim=2).reshape(
+            len(diff), 3 * history, self.width)
+        target = torch.stack((d[:, history], m[:, history]), dim=1)
+        return torch.cat((history_tokens, target), dim=1)
 
     def forward(self, diff, mean, result):
         x = self.token_embeddings(diff, mean, result)
-        x = x + self.position
-        causal = torch.triu(torch.ones(47, 47, dtype=torch.bool, device=x.device), diagonal=1)
+        sequence_length = x.shape[1]
+        x = x + self.position[:, -sequence_length:, :]
+        causal = torch.triu(torch.ones(sequence_length, sequence_length, dtype=torch.bool, device=x.device), diagonal=1)
         for layer in self.blocks:
             x = layer(x, src_mask=causal)
         return self.head(self.norm(x[:, -1]))
 
 
-def _normalize(rows, mu, sd):
+def _normalize(rows, mu, sd, history_length=HISTORY):
     x = rows["x"]
-    diff = (x[:, :, 0].astype(np.float32) - mu[0]) / sd[0]
-    mean = (x[:, :, 1].astype(np.float32) - mu[1]) / sd[1]
-    result = x[:, :15, 2:5].argmax(axis=-1).astype(np.int64)
+    first_history = 15 - int(history_length)
+    window = x[:, first_history:16]
+    diff = (window[:, :, 0].astype(np.float32) - mu[0]) / sd[0]
+    mean = (window[:, :, 1].astype(np.float32) - mu[1]) / sd[1]
+    result = window[:, :history_length, 2:5].argmax(axis=-1).astype(np.int64)
     return diff, mean, result
 
 
@@ -109,7 +118,7 @@ def _predict(model, data, mu, sd, device, batch_size=2048):
     chunks = []
     for start in range(0, len(data), batch_size):
         rows = data[start:start + batch_size]
-        diff, mean, result = _normalize(rows, mu, sd)
+        diff, mean, result = _normalize(rows, mu, sd, model.history_length)
         logits = model(torch.from_numpy(diff).to(device), torch.from_numpy(mean).to(device),
                        torch.from_numpy(result).to(device))
         chunks.append(torch.softmax(logits, dim=1).cpu().numpy())
@@ -155,7 +164,7 @@ def _sample_weights(ratings, mode):
 def _probe_one_batch(model, train, active, weights, mu, sd, device, size):
     indices = active[:min(int(size), len(active))]
     rows = train[indices]
-    diff, mean, result = _normalize(rows, mu, sd)
+    diff, mean, result = _normalize(rows, mu, sd, model.history_length)
     d = torch.from_numpy(diff).to(device)
     m = torch.from_numpy(mean).to(device)
     r = torch.from_numpy(result).to(device)
@@ -236,9 +245,14 @@ def fit(config_path, device_name="cpu"):
     if device.type == "cuda":
         torch.cuda.manual_seed_all(SEED)
     architecture = config["architecture"]
+    history_length = int(architecture.get("history_length", HISTORY))
+    if history_length not in (0, 5, 10, 15):
+        raise ValueError("history_length must be one of 0, 5, 10, 15")
+    if int(architecture.get("sequence_length", 3 * history_length + 2)) != 3 * history_length + 2:
+        raise ValueError("sequence_length does not match history_length")
     model = N15WDL(width=architecture["width"], layers=architecture["layers"],
                    heads=architecture["heads"], ffn=architecture["ffn"],
-                   dropout=architecture["dropout"]).to(device)
+                   dropout=architecture["dropout"], history_length=history_length).to(device)
     parameters = sum(parameter.numel() for parameter in model.parameters())
     if parameters != int(architecture["parameters"]):
         raise AssertionError(("parameter count", parameters, architecture["parameters"]))
@@ -287,7 +301,7 @@ def fit(config_path, device_name="cpu"):
                     remaining -= take
                 indices = chunks[0] if len(chunks) == 1 else np.concatenate(chunks)
                 rows = train[indices]
-                diff, mean, result = _normalize(rows, mu, sd)
+                diff, mean, result = _normalize(rows, mu, sd, history_length)
                 target = torch.as_tensor(rows["y"].astype(np.int64), device=device)
                 d = torch.from_numpy(diff).to(device)
                 m = torch.from_numpy(mean).to(device)
@@ -326,7 +340,8 @@ def fit(config_path, device_name="cpu"):
     meta = {"model_id": config["model_id"], "series": config.get("series", "N"),
         "architecture": config["architecture"]["name"],
         "parameters": parameters, "seed": SEED, "rating_band": config["rating_band"],
-        "history_length": HISTORY, "train_views": len(train), "validation_views": len(valid),
+        "history_length": history_length, "sequence_length": 3 * history_length + 2,
+        "train_views": len(train), "validation_views": len(valid),
         "active_train_views": int(len(active)), "train_weight_effective_sample_size": weight_ess,
         "weight_mode": weight_mode, "weight_code": weight_code, "batch_size": batch_size,
         "train_games": int(np.unique(train["g"]).size),
@@ -355,9 +370,18 @@ def self_test():
     if tuple(logits.shape) != (2, 3):
         raise AssertionError("N15 output shape mismatch")
     F.cross_entropy(logits, torch.tensor([0, 2])).backward()
-    gall = N15WDL(width=52, layers=3, heads=4, ffn=208, dropout=0.1)
-    if sum(parameter.numel() for parameter in gall.parameters()) != 102443:
-        raise AssertionError("Gall parameter count mismatch")
+    for history_length in (0, 5, 10, 15):
+        gall = N15WDL(width=52, layers=3, heads=4, ffn=208, dropout=0.1,
+                      history_length=history_length)
+        if sum(parameter.numel() for parameter in gall.parameters()) != 102443:
+            raise AssertionError(f"Gall{history_length} parameter count mismatch")
+        diff = torch.zeros((2, history_length + 1))
+        mean = torch.zeros((2, history_length + 1))
+        result = torch.zeros((2, history_length), dtype=torch.long)
+        output = gall(diff, mean, result)
+        if tuple(output.shape) != (2, 3):
+            raise AssertionError(f"Gall{history_length} output shape mismatch")
+        F.cross_entropy(output, torch.tensor([0, 2])).backward()
     ratings = np.asarray([500.0, 2000.0, 2300.0, 3000.0])
     uniform, uniform_active, _ = _sample_weights(ratings, "uniform")
     linear, linear_active, _ = _sample_weights(ratings, "linear")

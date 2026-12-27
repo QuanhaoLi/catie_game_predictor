@@ -19,7 +19,7 @@ New G models use uniform training-view weights, seed 42, batch size 512, AdamW w
 | G2000-2500 | [2000,2500) | 24 | 2 | 4 | 96 | 15,867 | 516,889 | 47,447 | 32.58 | 9 | 0.831059541 |
 | G2500-3000 | [2500,3000) | 24 | 2 | 4 | 96 | 15,867 | 523,055 | 65,155 | 32.96 | 10 | 0.875384544 |
 
-`G500-1000` is the existing 40,003-parameter N15U checkpoint, retained at `runs/rating_band_500_1000_seed42/N15U/model.pt`; it was not retrained. Its earlier pack predates the casual-only target filter used for the other new G packs, and its legacy checkpoint-selection score is not restated here. The other five G checkpoints were trained from scratch. There is no 3000+ model or test bucket.
+`G500-1000` is the existing 40,003-parameter N15U checkpoint, retained at `runs/rating_band_500_1000_seed42/N15U/model.pt`; it was not retrained. Its earlier pack predates the casual-only target filter used for the other new G packs, and its legacy checkpoint-selection score is not restated here. The other five rating-specific G checkpoints were trained from scratch. There is no rating-specific G3000+ model or 3000+ test bucket; the pooled Gall models do include available 3000+ training views.
 
 ## Training data boundary
 
@@ -51,13 +51,31 @@ All four Gall variants use the same 102,443-parameter model: width 52, three lay
 | GallE | `2^((R − 2000) / 500)` | 3,144,015 | 1,530,052 | 20 | 0.754565361 | 63.019146% | 16,384 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
 | GallC | `R >= 2300` | 845,848 | 845,848 | 20 | 0.816597543 | 59.151859% | 16,384 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
 
-The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. Gall was evaluated after training on all six 2026 test buckets; its cross-band results are listed below. The 2026 snapshot had already been used for the earlier G-series matrix, so Gall scores are exploratory.
+The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. GallU/L/E/C were evaluated after training on all six 2026 test buckets; their cross-band results are listed below. The 2026 snapshot had already been used for the earlier G-series matrix, so Gall scores are exploratory.
 
 The per-run checkpoints, histories, and October predictions are under `runs/gall_seed42/<MODEL_ID>/`; logs are under `logs/gall_seed42/`. The copied full output archive is `runs/gall_seed42/gall_seed42_full_results.tar.gz` (SHA-256 `3da82e6f4c093cabd93967cc69d2eaac5b1eb6b28f637c7a1ca59c66f27335ef`). Machine-readable training metrics are in [the Gall summary CSV](reports/gall_seed42/summary.csv), with hashes and run details in [run.json](reports/gall_seed42/run.json). On host A, the first interrupted 4,096-batch preflight is isolated under `runs/gall_seed42/attempt_4096_preflight/` and was not used for these results.
 
+## Gall history-length ablation
+
+GallU (15 games) is the reference. Gall10U, Gall5U, and Gall0U were trained from scratch with uniform weights on the same all-rating train and October validation packs. All settings stayed fixed except history length. The model keeps the 47-position table and takes its trailing `3H+2` positions, so parameter count remains 102,443 for every H.
+
+| Model | History games | Sequence length | Train views | Best epoch | October Log Loss | October Accuracy | Δ Log Loss vs GallU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GallU | 15 | 47 | 3,144,015 | 20 | 0.740537421 | 63.617632% | 0.000000 |
+| Gall10U | 10 | 32 | 3,144,015 | 20 | 0.741922581 | 63.457000% | +0.001385 |
+| Gall5U | 5 | 17 | 3,144,015 | 20 | 0.738635169 | 63.718900% | −0.001902 |
+| Gall0U | 0 | 2 | 3,144,015 | 18 | 0.773511460 | 61.359700% | +0.032974 |
+
+`Δ Log Loss = H-model Log Loss − GallU (15) Log Loss`; positive values are worse. Gall0U receives only current Diff/Mean and no historical outcome tokens. These are October validation results; Gall10U/Gall5U/Gall0U have not been run on the 2026 test set.
+
+- [Gall history ablation summary](reports/gall_history_seed42/summary.md)
+- [History ablation CSV](reports/gall_history_seed42/summary.csv)
+- [Training configs](configs/experiments/gall10_u_seed42.json), [Gall5U](configs/experiments/gall5_u_seed42.json), [Gall0U](configs/experiments/gall0_u_seed42.json)
+- [History ablation runner](scripts/run_gall_history_ablation_seed42.py)
+
 ## 2026 test data
 
-The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by every checkpoint. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
+The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by the 10 G and pooled-Gall checkpoints in the test matrices; Gall10U/Gall5U/Gall0U are not part of those test results. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
 
 | Focal-player test band | Views | Distinct target games | Players |
 |---|---:|---:|---:|
@@ -214,7 +232,10 @@ Each model × bucket pair has a `predictions.csv` with all 150,000 player-view p
 - [Per-game paired probabilities](reports/paired_view_consistency_2026_seed42/paired_game_differences.csv)
 - [Paired-view analysis script](scripts/analyze_paired_view_consistency.py)
 - [Training summary](reports/g_series_seed42/summary.md)
-- [Paired-view consistency report](reports/paired_view_consistency_2026_seed42/summary.md)
+- [Gall history-length summary](reports/gall_history_seed42/summary.md)
+- [Gall history-length run manifest](reports/gall_history_seed42/run.json)
+- [Gall history-length runner](scripts/run_gall_history_ablation_seed42.py)
+- [Gall history-length output archive](runs/gall_history_seed42/gall_history_seed42_results.tar.gz)
 
 Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
 
@@ -231,6 +252,12 @@ miniconda3/envs/predictor/bin/python -u scripts/evaluate_gall_2026_round_robin.p
 ```
 
 This schedules the 24 Gall × bucket pairs across the same four V100 UUIDs.
+
+The history-length ablation runner is:
+
+```bash
+miniconda3/envs/predictor/bin/python -u scripts/run_gall_history_ablation_seed42.py
+```
 
 ## Training artifacts
 
