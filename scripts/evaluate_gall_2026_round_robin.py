@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate GallU/L/E/C on all six 2026 rating-band test buckets."""
+"""Evaluate every Gall checkpoint on all six 2026 rating-band test buckets."""
 
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = {
     "GallU": "runs/gall_seed42/GallU/model.pt",
+    "Gall10U": "runs/gall_history_seed42/Gall10U/model.pt",
+    "Gall5U": "runs/gall_history_seed42/Gall5U/model.pt",
+    "Gall0U": "runs/gall_history_seed42/Gall0U/model.pt",
     "GallL": "runs/gall_seed42/GallL/model.pt",
     "GallE": "runs/gall_seed42/GallE/model.pt",
     "GallC": "runs/gall_seed42/GallC/model.pt",
@@ -194,8 +197,8 @@ def write_report(outputs: list[dict[str, object]], models: dict[str, Path],
     lines = [
         "# Gall 2026 cross-band inference",
         "",
-        "GallU/L/E/C were each evaluated on all six 2026 casual Blitz rating-band test buckets.",
-        "All 24 pairs use the manifest's complete 150,000-view denominator and game-equal metrics.",
+        f"{len(MODELS)} Gall checkpoints were each evaluated on all six 2026 casual Blitz rating-band test buckets.",
+        f"All {len(MODELS) * len(BANDS)} pairs use the manifest's complete 150,000-view denominator and game-equal metrics.",
         "This is an exploratory comparison on the same 2026 snapshot previously used by the G-series matrix.",
         "",
         "## Log Loss",
@@ -212,7 +215,7 @@ def write_report(outputs: list[dict[str, object]], models: dict[str, Path],
         lines += ["## Failed pairs", ""]
         lines += [f"- {x['model_id']} × {x['rating_band']}: {x['error']}" for x in failures]
     else:
-        lines.append("All 24 pairs completed and passed hash and denominator checks.")
+        lines.append(f"All {len(MODELS) * len(BANDS)} pairs completed and passed hash and denominator checks.")
     (REPORT_ROOT / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     run = {
         "created_utc": datetime.now(timezone.utc).isoformat(),
@@ -240,7 +243,7 @@ def main() -> int:
             outputs.extend(future.result())
     write_report(outputs, models, bands, manifest_info)
     failed = sum("error" in x for x in outputs)
-    print(f"Finished {len(outputs)-failed}/24 Gall pairs; report: {REPORT_ROOT}", flush=True)
+    print(f"Finished {len(outputs)-failed}/{len(MODELS) * len(BANDS)} Gall pairs; report: {REPORT_ROOT}", flush=True)
     return 1 if failed else 0
 
 

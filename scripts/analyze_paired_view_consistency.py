@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BANDS = ["0-500", "500-1000", "1000-1500", "1500-2000", "2000-2500", "2500-3000"]
 MODELS = [
     "G0-500", "G500-1000", "G1000-1500", "G1500-2000", "G2000-2500", "G2500-3000",
-    "GallU", "GallL", "GallE", "GallC",
+    "GallU", "Gall10U", "Gall5U", "Gall0U", "GallL", "GallE", "GallC",
 ]
 G_ROOT = ROOT / "runs/g_series_2026_test_seed42/results"
 GALL_ROOT = ROOT / "runs/gall_2026_test_seed42/results"
@@ -166,7 +166,7 @@ def main() -> None:
     lines = [
         "# Paired-view prediction consistency — 2026 test snapshot",
         "",
-        "For each game with both player views selected, the black player's W/D/L probabilities were reversed into White's perspective and compared with the white player's probabilities. Each matched game contributes one pair. All ten G/Gall models share the same matched-game keys.",
+        "For each game with both player views selected, the black player's W/D/L probabilities were reversed into White's perspective and compared with the white player's probabilities. Each matched game contributes one pair. All thirteen G/Gall models share the same matched-game keys.",
         "",
         "| Model | Paired games | Same-band pairs | Cross-band pairs | Mean TV | Median TV | P90 TV | Mean |Δ pD| | Class agreement | Same-band mean TV | Cross-band mean TV |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",

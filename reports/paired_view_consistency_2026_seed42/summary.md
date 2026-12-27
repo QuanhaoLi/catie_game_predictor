@@ -1,6 +1,6 @@
 # Paired-view prediction consistency — 2026 test snapshot
 
-For each game with both player views selected, the black player's W/D/L probabilities were reversed into White's perspective and compared with the white player's probabilities. Each matched game contributes one pair. All ten G/Gall models share the same matched-game keys.
+For each game with both player views selected, the black player's W/D/L probabilities were reversed into White's perspective and compared with the white player's probabilities. Each matched game contributes one pair. All thirteen G/Gall models share the same matched-game keys.
 
 | Model | Paired games | Same-band pairs | Cross-band pairs | Mean TV | Median TV | P90 TV | Mean |Δ pD| | Class agreement | Same-band mean TV | Cross-band mean TV |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -11,6 +11,9 @@ For each game with both player views selected, the black player's W/D/L probabil
 | G2000-2500 | 2,295 | 2,109 | 186 | 0.259369 | 0.270238 | 0.523310 | 0.009670 | 31.24% | 0.264438 | 0.201896 |
 | G2500-3000 | 2,295 | 2,109 | 186 | 0.196768 | 0.117199 | 0.597075 | 0.031893 | 63.05% | 0.193431 | 0.234612 |
 | GallU | 2,295 | 2,109 | 186 | 0.102416 | 0.048876 | 0.279850 | 0.036620 | 81.83% | 0.105236 | 0.070444 |
+| Gall10U | 2,295 | 2,109 | 186 | 0.103615 | 0.048276 | 0.299886 | 0.036678 | 84.10% | 0.106372 | 0.072356 |
+| Gall5U | 2,295 | 2,109 | 186 | 0.095294 | 0.040268 | 0.277891 | 0.033853 | 84.49% | 0.097991 | 0.064707 |
+| Gall0U | 2,295 | 2,109 | 186 | 0.017578 | 0.014968 | 0.030698 | 0.004158 | 79.22% | 0.017462 | 0.018893 |
 | GallL | 2,295 | 2,109 | 186 | 0.105911 | 0.047173 | 0.307179 | 0.040404 | 83.53% | 0.108204 | 0.079907 |
 | GallE | 2,295 | 2,109 | 186 | 0.100077 | 0.047569 | 0.274812 | 0.035048 | 82.35% | 0.101275 | 0.086501 |
 | GallC | 2,295 | 2,109 | 186 | 0.102687 | 0.053098 | 0.263405 | 0.033016 | 81.13% | 0.101754 | 0.113261 |
