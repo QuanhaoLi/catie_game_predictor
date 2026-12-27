@@ -8,6 +8,25 @@ The 15 historical tokens already use each completed historical game's postgame s
 
 `data_processing/rating_history.py` already implements this as `lagged_both_v1`. It rejects missing or tied latest sources and records their reasons; it does not fall back to target-game ratings. The 2025 Nov–Dec validation pack already uses this policy. The 2025 development training pack and current 2026 casual buckets use `mixed_rating_proxy_v1`.
 
+## Gall training-pack lineage recovered
+
+On A, `runs/g_train_source_preNov_seed42_v1/pack.json` records the exact source used for the Gall history experiments:
+
+| Field | Recorded value |
+|---|---|
+| Source SQLite | `indexes/casual_2026_all_bands_seed42.sqlite` |
+| Rating policy | `mixed_rating_proxy_v1` |
+| Target split | `development` |
+| Non-core accounts | Included |
+| Tournament targets | Excluded |
+| External pre-rating CSV | None (`pre_sha256: null`) |
+| Eligible source views | 3,455,092 |
+| Source player count | 4,872 |
+
+`runs/g_train_source_preNov_seed42_v1/counts.json` records 12,805,997 owner rows, 162,393 gap resets, 621,030 short-history targets, 408,226 invalid rows, and 443 rows without rating proxies. The resulting Gall manifest records the source SHA-256, then separates October 2025 as validation: 3,144,015 training views and 311,077 validation views, with zero target-game overlap. The Gall training cutoff is 2025-11-01 UTC; its rating policy is still mixed.
+
+This is distinct from the canonical full-v2 development pack, whose configured cohort is 4,858 core accounts and whose development training policy is also mixed. The Gall source SQLite is absent from the current A `indexes/` directory. Its staging bundle contains the final Gall/G binary packs and only `pack.json`/`counts.json` for the source pack; it does not contain the source SQLite or raw account-month archives. The settings, counts, hashes, and rating policy are recoverable, but rebuilding each Gall source row with both pregame ratings requires restoring that SQLite or its underlying archive source.
+
 ## A-host audit
 
 The full Gall training pack contains 3,144,015 views and the v2 development pack contains 5,078,912 views, but the source index needed to rebuild them is no longer complete on A:
