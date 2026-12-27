@@ -51,7 +51,7 @@ All four Gall variants use the same 102,443-parameter model: width 52, three lay
 | GallE | `2^((R − 2000) / 500)` | 3,144,015 | 1,530,052 | 20 | 0.754565361 | 63.019146% | 16,384 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
 | GallC | `R >= 2300` | 845,848 | 845,848 | 20 | 0.816597543 | 59.151859% | 16,384 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
 
-The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. Gall has not yet been evaluated on the 2026 test buckets.
+The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. Gall was evaluated after training on all six 2026 test buckets; its cross-band results are listed below. The 2026 snapshot had already been used for the earlier G-series matrix, so Gall scores are exploratory.
 
 The per-run checkpoints, histories, and October predictions are under `runs/gall_seed42/<MODEL_ID>/`; logs are under `logs/gall_seed42/`. The copied full output archive is `runs/gall_seed42/gall_seed42_full_results.tar.gz` (SHA-256 `3da82e6f4c093cabd93967cc69d2eaac5b1eb6b28f637c7a1ca59c66f27335ef`). Machine-readable training metrics are in [the Gall summary CSV](reports/gall_seed42/summary.csv), with hashes and run details in [run.json](reports/gall_seed42/run.json). On host A, the first interrupted 4,096-batch preflight is isolated under `runs/gall_seed42/attempt_4096_preflight/` and was not used for these results.
 
@@ -126,13 +126,68 @@ Each cell is one checkpoint evaluated on one 2026 rating bucket. Log Loss and Br
 | G1500-2000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
 | G2000-2500 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
 | G2500-3000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 4.008820% |
+## Gall 2026 cross-band inference
+
+GallU, GallL, GallE, and GallC were each run on every 2026 test bucket: 24 pairs in total. Every pair used 150,000 views, passed checkpoint/data hash checks, and produced one prediction row per view. Metrics are game-equal. This is exploratory on the previously inspected 2026 snapshot; it was not used to select Gall checkpoints.
+
+### Log Loss
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| GallU | 0.639442 | 0.651553 | 0.689838 | 0.751018 | 0.811466 | 0.820694 |
+| GallL | 0.643766 | 0.656332 | 0.693683 | 0.754463 | 0.810092 | 0.810582 |
+| GallE | 0.658056 | 0.669568 | 0.706152 | 0.766294 | 0.821129 | 0.830461 |
+| GallC | 0.803387 | 0.826789 | 0.858740 | 0.840509 | 0.810150 | 0.790741 |
+
+### Brier score
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| GallU | 0.391073 | 0.400476 | 0.424022 | 0.460413 | 0.491567 | 0.489066 |
+| GallL | 0.392831 | 0.402494 | 0.426056 | 0.462508 | 0.490460 | 0.482672 |
+| GallE | 0.399995 | 0.408582 | 0.433327 | 0.470691 | 0.498190 | 0.494134 |
+| GallC | 0.508401 | 0.525158 | 0.542092 | 0.523913 | 0.491357 | 0.471440 |
+
+### Accuracy
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| GallU | 67.184737% | 66.065320% | 64.228997% | 62.181005% | 61.160264% | 62.201619% |
+| GallL | 66.839727% | 65.786262% | 64.011654% | 62.237018% | 61.398157% | 62.826670% |
+| GallE | 66.637860% | 65.761257% | 63.544632% | 61.703554% | 60.974159% | 61.970930% |
+| GallC | 56.606896% | 54.904680% | 54.955565% | 59.627041% | 61.556530% | 63.524800% |
+
+### Macro F1
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| GallU | 45.596204% | 44.868576% | 43.667627% | 42.483129% | 43.032785% | 49.937183% |
+| GallL | 45.365021% | 44.689508% | 43.535750% | 42.478365% | 43.815170% | 51.982850% |
+| GallE | 45.150335% | 44.463366% | 43.093483% | 42.051507% | 42.321659% | 49.802457% |
+| GallC | 34.166731% | 35.601504% | 36.531993% | 40.632932% | 44.226687% | 53.019098% |
+
+### Draw Recall
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| GallU | 0.000000% | 0.000000% | 0.000000% | 0.041649% | 1.215490% | 12.973540% |
+| GallL | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 2.223688% | 17.202863% |
+| GallE | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.273250% | 13.143436% |
+| GallC | 0.000000% | 0.000000% | 0.000000% | 0.166597% | 2.732498% | 17.745084% |
+
+Full precision metrics, per-pair hashes, game counts, and V100 UUIDs are in [the Gall 2026 summary CSV](reports/gall_2026_test_seed42/summary.csv) and [run manifest](reports/gall_2026_test_seed42/run.json). Predictions and metrics are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`.
+
 ## Full outputs and reproducibility
 
-Every pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-weighted metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. On this machine the files are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. The exact result files, logs, and report are also available locally under `runs/`, `logs/`, and `reports/` in this repository; generated run files are Git-ignored. The transferred archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`).
+Each model × bucket pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-equal metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. G-series outputs are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`; Gall outputs are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. Both result sets and their logs are available locally under `runs/` and `logs/`; generated run files are Git-ignored. The full G archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`). The full Gall archive is `runs/gall_2026_test_seed42/full_results.tar.gz` (SHA-256 `d727734dc0af75254df9690b8a34c61d02ab4378d13c39f2c3b691917300717f`).
 
-- [36-row metrics CSV](reports/g_series_2026_test_seed42/summary.csv)
-- [Run manifest and hashes](reports/g_series_2026_test_seed42/run.json)
-- [Round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
+- [G-series 36-row metrics CSV](reports/g_series_2026_test_seed42/summary.csv)
+- [G-series run manifest and hashes](reports/g_series_2026_test_seed42/run.json)
+- [Gall 24-row metrics CSV](reports/gall_2026_test_seed42/summary.csv)
+- [Gall run manifest and hashes](reports/gall_2026_test_seed42/run.json)
+- [G-series round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
+- [Gall round-robin evaluator](scripts/evaluate_gall_2026_round_robin.py)
+- [Gall 2026 full metrics](reports/gall_2026_test_seed42/summary.csv)
 - [Training summary](reports/g_series_seed42/summary.md)
 
 Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
@@ -142,6 +197,14 @@ miniconda3/envs/predictor/bin/python -u scripts/evaluate_g_series_2026_round_rob
 ```
 
 The script validates the four V100 UUIDs and the manifest hashes, assigns the 36 pairs round-robin, exposes one UUID per worker as `cuda:0`, and writes each pair independently so verified results can be reused on a restart.
+
+Run the Gall cross-band matrix with:
+
+```bash
+miniconda3/envs/predictor/bin/python -u scripts/evaluate_gall_2026_round_robin.py
+```
+
+This schedules the 24 Gall × bucket pairs across the same four V100 UUIDs.
 
 ## Training artifacts
 
