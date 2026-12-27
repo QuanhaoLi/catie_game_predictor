@@ -25,6 +25,36 @@ New G models use uniform training-view weights, seed 42, batch size 512, AdamW w
 
 For the five new models, training targets end before `2025-10-01 00:00 UTC`. October 2025 is the temporal validation holdout: `2025-10-01 <= target time < 2025-11-01 UTC`. The hard target cutoff is `2025-11-01 00:00 UTC`. The packs use `mixed_rating_proxy_v1`. Existing cached data were reused; this run made no API requests and downloaded no new 2024 archives. No 2026 test data were used for training or checkpoint selection.
 
+## Gall pooled models
+
+Gall pools all eligible rating bands into one AR3 model family. Its A-hosted pack comes from the canonical non-tournament pre-November source and includes the available 3000+ training views. The source has no duplicate `(game_id, player_id)` target views.
+
+| Rating band | Train views | October validation views |
+|---|---:|---:|
+| 0–500 | 156,386 | 10,501 |
+| 500–1000 | 585,627 | 49,217 |
+| 1000–1500 | 803,275 | 76,692 |
+| 1500–2000 | 503,987 | 55,082 |
+| 2000–2500 | 516,889 | 47,447 |
+| 2500–3000 | 523,055 | 65,155 |
+| 3000+ | 54,796 | 6,983 |
+| **Total** | **3,144,015** | **311,077** |
+
+All four Gall variants use the same 102,443-parameter model: width 52, three layers, four heads, FFN 208, and dropout 0.1. They share the same train and October validation packs, initialization seed 42, and full validation set. The 15-history input is unchanged. `GallC` filters training targets below 2300; its validation still covers all rating bands.
+
+`R` is the focal player’s pre-target rating proxy. Weight ESS is `(sum of weights)^2 / sum of squared weights`.
+
+| Model | Training weight | Active train views | Weight ESS | Best epoch | October Log Loss | October Accuracy | Batch | V100 UUID |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| GallU | `1` | 3,144,015 | 3,144,015 | 20 | 0.740537421 | 63.617632% | 16,384 | `GPU-4b84b2a8-f7ca-a4ed-85a8-94eb2d198eb6` |
+| GallL | `R / 2000` | 3,144,015 | 2,591,607 | 20 | 0.738197498 | 63.716314% | 16,384 | `GPU-bed5ea67-3159-105e-446d-28dcb1991ede` |
+| GallE | `2^((R − 2000) / 500)` | 3,144,015 | 1,530,052 | 20 | 0.754565361 | 63.019146% | 16,384 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
+| GallC | `R >= 2300` | 845,848 | 845,848 | 20 | 0.816597543 | 59.151859% | 16,384 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
+
+The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. Gall has not yet been evaluated on the 2026 test buckets.
+
+The per-run checkpoints, histories, and October predictions are under `runs/gall_seed42/<MODEL_ID>/`; logs are under `logs/gall_seed42/`. The copied full output archive is `runs/gall_seed42/gall_seed42_full_results.tar.gz` (SHA-256 `3da82e6f4c093cabd93967cc69d2eaac5b1eb6b28f637c7a1ca59c66f27335ef`). Machine-readable training metrics are in [the Gall summary CSV](reports/gall_seed42/summary.csv), with hashes and run details in [run.json](reports/gall_seed42/run.json). On host A, the first interrupted 4,096-batch preflight is isolated under `runs/gall_seed42/attempt_4096_preflight/` and was not used for these results.
+
 ## 2026 test data
 
 The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by every checkpoint. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
