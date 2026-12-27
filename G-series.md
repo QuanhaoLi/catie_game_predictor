@@ -177,6 +177,29 @@ GallU, GallL, GallE, and GallC were each run on every 2026 test bucket: 24 pairs
 
 Full precision metrics, per-pair hashes, game counts, and V100 UUIDs are in [the Gall 2026 summary CSV](reports/gall_2026_test_seed42/summary.csv) and [run manifest](reports/gall_2026_test_seed42/run.json). Predictions and metrics are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`.
 
+## Paired-view prediction consistency
+
+For games with both player views present, the black player's W/D/L probabilities were flipped into White's perspective and compared with the white player's probabilities. The two view labels agreed for every pair. The 10 models share the same **2,295 paired games**: 2,109 same-band pairs and 186 cross-band pairs, among 897,705 distinct sampled games (0.26%). This is a descriptive subset, not a replacement for per-view test metrics.
+
+| Model | Paired games | Mean TV | Median TV | P90 TV | Mean |Δ pD| | Class agreement | Same-band mean TV | Cross-band mean TV |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| G0-500 | 2,295 | 0.279862 | 0.301505 | 0.324777 | 0.006021 | 8.10% | 0.281560 | 0.260611 |
+| G500-1000 | 2,295 | 0.682575 | 0.752665 | 0.774118 | 0.010018 | 8.41% | 0.690936 | 0.587775 |
+| G1000-1500 | 2,295 | 0.522177 | 0.541932 | 0.560934 | 0.010407 | 3.79% | 0.526792 | 0.469840 |
+| G1500-2000 | 2,295 | 0.281419 | 0.271152 | 0.388880 | 0.007558 | 9.63% | 0.283115 | 0.262180 |
+| G2000-2500 | 2,295 | 0.259369 | 0.270238 | 0.523310 | 0.009670 | 31.24% | 0.264438 | 0.201896 |
+| G2500-3000 | 2,295 | 0.196768 | 0.117199 | 0.597075 | 0.031893 | 63.05% | 0.193431 | 0.234612 |
+| GallU | 2,295 | 0.102416 | 0.048876 | 0.279850 | 0.036620 | 81.83% | 0.105236 | 0.070444 |
+| GallL | 2,295 | 0.105911 | 0.047173 | 0.307179 | 0.040404 | 83.53% | 0.108204 | 0.079907 |
+| GallE | 2,295 | 0.100077 | 0.047569 | 0.274812 | 0.035048 | 82.35% | 0.101275 | 0.086501 |
+| GallC | 2,295 | 0.102687 | 0.053098 | 0.263405 | 0.033016 | 81.13% | 0.101754 | 0.113261 |
+
+TV is half the L1 distance between the two white-oriented probability vectors. Gall mean TV is about 0.100–0.106 with 81–84% top-class agreement; the rating-specific G models range from about 0.197 to 0.683 mean TV. This indicates stronger cross-view prediction consistency for the pooled Gall models on this subset, not higher accuracy by itself. In Gall, mean absolute draw-probability gaps are 0.033–0.040; several G models' larger TV gaps come mostly from their win/loss allocation.
+
+- [Per-model paired-view summary](reports/paired_view_consistency_2026_seed42/model_summary.csv)
+- [Rating-band pair breakdown](reports/paired_view_consistency_2026_seed42/rating_band_pairs.csv)
+- [Per-game probability differences](reports/paired_view_consistency_2026_seed42/paired_game_differences.csv)
+- [Analysis script](scripts/analyze_paired_view_consistency.py)
 ## Full outputs and reproducibility
 
 Each model × bucket pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-equal metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. G-series outputs are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`; Gall outputs are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. Both result sets and their logs are available locally under `runs/` and `logs/`; generated run files are Git-ignored. The full G archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`). The full Gall archive is `runs/gall_2026_test_seed42/full_results.tar.gz` (SHA-256 `d727734dc0af75254df9690b8a34c61d02ab4378d13c39f2c3b691917300717f`).
@@ -187,7 +210,11 @@ Each model × bucket pair has a `predictions.csv` with all 150,000 player-view p
 - [Gall run manifest and hashes](reports/gall_2026_test_seed42/run.json)
 - [G-series round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
 - [Gall round-robin evaluator](scripts/evaluate_gall_2026_round_robin.py)
+- [Paired-view consistency analysis](reports/paired_view_consistency_2026_seed42/summary.md)
+- [Per-game paired probabilities](reports/paired_view_consistency_2026_seed42/paired_game_differences.csv)
+- [Paired-view analysis script](scripts/analyze_paired_view_consistency.py)
 - [Training summary](reports/g_series_seed42/summary.md)
+- [Paired-view consistency report](reports/paired_view_consistency_2026_seed42/summary.md)
 
 Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
 
