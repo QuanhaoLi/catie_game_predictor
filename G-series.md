@@ -1,0 +1,128 @@
+# G-series — Rating-band models and 2026 cross-band evaluation
+
+**Seed 42 · six rating bands · 36 model × test-band evaluations**
+
+The G series studies whether a 15-game history model trained for a focal-player rating band transfers to other rating bands. This page combines the training record, October validation results, and the complete 2026 casual Blitz test matrix.
+
+## Model design
+
+Each model predicts the focal player’s W/D/L result from the current pairing and up to 15 prior account-view games. The causal AR3 sequence is `[diff, mean, result]` for each historical game, followed by the target `[diff, mean]`. The target result is masked. The G models do not use clock features, moves, positions, player IDs, colors, or tournament IDs as model inputs.
+
+New G models use uniform training-view weights, seed 42, batch size 512, AdamW with learning rate `0.0003` and weight decay `0.01`, up to 10 epochs, and patience 3. Checkpoint selection uses game-equal October validation Log Loss. Architecture width is scaled to the available training set, using approximately 30 training views per parameter as the sizing reference.
+
+| Model | Focal-player bracket | Width | Layers | Heads | FFN | Parameters | Train views | Validation views | Train views / parameter | Best epoch | Best validation Log Loss |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| G0-500 | [0,500) | 16 | 1 | 2 | 64 | 4,227 | 156,386 | 10,501 | 36.99 | 10 | 0.660604780 |
+| G500-1000 | [500,1000) | 32 | 3 | 4 | 128 | 40,003 | 1,182,272 | 88,432 | 29.55 | Legacy | — |
+| G1000-1500 | [1000,1500) | 32 | 2 | 4 | 96 | 23,139 | 803,275 | 76,692 | 34.72 | 10 | 0.712442830 |
+| G1500-2000 | [1500,2000) | 24 | 2 | 4 | 96 | 15,867 | 503,987 | 55,082 | 31.77 | 10 | 0.774195867 |
+| G2000-2500 | [2000,2500) | 24 | 2 | 4 | 96 | 15,867 | 516,889 | 47,447 | 32.58 | 9 | 0.831059541 |
+| G2500-3000 | [2500,3000) | 24 | 2 | 4 | 96 | 15,867 | 523,055 | 65,155 | 32.96 | 10 | 0.875384544 |
+
+`G500-1000` is the existing 40,003-parameter N15U checkpoint, retained at `runs/rating_band_500_1000_seed42/N15U/model.pt`; it was not retrained. Its earlier pack predates the casual-only target filter used for the other new G packs, and its legacy checkpoint-selection score is not restated here. The other five G checkpoints were trained from scratch. There is no 3000+ model or test bucket.
+
+## Training data boundary
+
+For the five new models, training targets end before `2025-10-01 00:00 UTC`. October 2025 is the temporal validation holdout: `2025-10-01 <= target time < 2025-11-01 UTC`. The hard target cutoff is `2025-11-01 00:00 UTC`. The packs use `mixed_rating_proxy_v1`. Existing cached data were reused; this run made no API requests and downloaded no new 2024 archives. No 2026 test data were used for training or checkpoint selection.
+
+## 2026 test data
+
+The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by every checkpoint. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
+
+| Focal-player test band | Views | Distinct target games | Players |
+|---|---:|---:|---:|
+| 0-500 | 150,000 | 149,851 | 3,680 |
+| 500-1000 | 150,000 | 149,969 | 2,534 |
+| 1000-1500 | 150,000 | 149,993 | 683 |
+| 1500-2000 | 150,000 | 149,963 | 500 |
+| 2000-2500 | 150,000 | 149,647 | 1,138 |
+| 2500-3000 | 150,000 | 148,468 | 1,690 |
+
+Metrics are game-equal: each game has total weight 1, split across its available player views. All 36 pairs passed checkpoint-hash, data-hash, and denominator checks. Accuracy, Brier, Macro F1, and Draw Recall below use the same 150,000-view test bucket for every model in each column. Comparisons across columns also change the test population.
+
+## Test results
+
+Each cell is one checkpoint evaluated on one 2026 rating bucket. Log Loss and Brier are lower-is-better; Accuracy, Macro F1, and Draw Recall are higher-is-better.
+
+### Log Loss
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| G0-500 | 0.671469 | 0.721945 | 0.854324 | 0.910918 | 0.976384 | 1.007091 |
+| G500-1000 | 0.651160 | 0.658895 | 0.731047 | 1.140832 | 1.550236 | 1.605161 |
+| G1000-1500 | 0.887968 | 0.756696 | 0.697637 | 0.794198 | 1.081490 | 1.155979 |
+| G1500-2000 | 0.986683 | 0.974526 | 0.752198 | 0.762141 | 0.872870 | 0.964987 |
+| G2000-2500 | 1.039551 | 1.076195 | 1.001617 | 0.846985 | 0.839145 | 0.941553 |
+| G2500-3000 | 1.115078 | 1.164421 | 1.145913 | 1.113307 | 0.896662 | 0.878132 |
+
+### Brier score
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| G0-500 | 0.404205 | 0.443428 | 0.545023 | 0.578603 | 0.616520 | 0.631725 |
+| G500-1000 | 0.399048 | 0.404846 | 0.454636 | 0.721247 | 0.877700 | 0.890299 |
+| G1000-1500 | 0.561524 | 0.473674 | 0.429178 | 0.495943 | 0.703233 | 0.741904 |
+| G1500-2000 | 0.634685 | 0.639643 | 0.469113 | 0.468028 | 0.539403 | 0.601803 |
+| G2000-2500 | 0.666537 | 0.701234 | 0.664174 | 0.539806 | 0.511583 | 0.578059 |
+| G2500-3000 | 0.700425 | 0.741293 | 0.740741 | 0.731128 | 0.559540 | 0.527575 |
+
+### Accuracy
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| G0-500 | 66.966520% | 64.236275% | 48.593268% | 47.178304% | 44.726590% | 43.382076% |
+| G500-1000 | 66.801690% | 65.807600% | 60.729501% | 47.212979% | 44.760670% | 43.383423% |
+| G1000-1500 | 54.387358% | 61.454701% | 63.805644% | 57.797257% | 44.836849% | 43.423835% |
+| G1500-2000 | 49.840175% | 47.087398% | 59.473109% | 61.270447% | 55.391354% | 44.573578% |
+| G2000-2500 | 49.824159% | 47.084064% | 48.341256% | 53.192454% | 58.911305% | 51.284115% |
+| G2500-3000 | 49.824159% | 47.084064% | 48.329922% | 48.030514% | 54.095304% | 59.085459% |
+### Macro F1
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| G0-500 | 45.434619% | 42.702587% | 23.090325% | 21.384840% | 20.606026% | 20.170850% |
+| G500-1000 | 44.832158% | 44.703941% | 40.543902% | 21.440582% | 20.660407% | 20.172938% |
+| G1000-1500 | 29.038889% | 40.375878% | 43.395176% | 38.029095% | 20.780604% | 20.236354% |
+| G1500-2000 | 22.196180% | 21.347006% | 39.181655% | 41.680639% | 37.282363% | 22.820251% |
+| G2000-2500 | 22.170060% | 21.341113% | 21.740958% | 32.333927% | 40.717965% | 33.960144% |
+| G2500-3000 | 22.170060% | 21.341113% | 21.721813% | 21.630907% | 34.280860% | 43.554876% |
+### Draw Recall
+
+| Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
+|---|---:|---:|---:|---:|---:|---:|
+| G0-500 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
+| G500-1000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
+| G1000-1500 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
+| G1500-2000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
+| G2000-2500 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
+| G2500-3000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 4.008820% |
+## Full outputs and reproducibility
+
+Every pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-weighted metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. On this machine the files are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. The exact result files, logs, and report are also available locally under `runs/`, `logs/`, and `reports/` in this repository; generated run files are Git-ignored. The transferred archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`).
+
+- [36-row metrics CSV](reports/g_series_2026_test_seed42/summary.csv)
+- [Run manifest and hashes](reports/g_series_2026_test_seed42/run.json)
+- [Round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
+- [Training summary](reports/g_series_seed42/summary.md)
+
+Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
+
+```bash
+miniconda3/envs/predictor/bin/python -u scripts/evaluate_g_series_2026_round_robin.py
+```
+
+The script validates the four V100 UUIDs and the manifest hashes, assigns the 36 pairs round-robin, exposes one UUID per worker as `cuda:0`, and writes each pair independently so verified results can be reused on a restart.
+
+## Training artifacts
+
+The five newly trained checkpoints and October validation predictions are on host A under `~/game_predictor/runs/g_series_seed42/<MODEL_ID>/`. Training logs are under `~/game_predictor/logs/train_<MODEL_ID>_seed42.log`. The legacy `G500-1000` checkpoint remains at `~/game_predictor/runs/rating_band_500_1000_seed42/N15U/model.pt`.
+
+| New model | Training V100 UUID |
+|---|---|
+| G0-500 | `GPU-4b84b2a8-f7ca-a4ed-85a8-94eb2d198eb6` |
+| G1000-1500 | `GPU-4b84b2a8-f7ca-a4ed-85a8-94eb2d198eb6` |
+| G1500-2000 | `GPU-bed5ea67-3159-105e-446d-28dcb1991ede` |
+| G2000-2500 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
+| G2500-3000 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
+
+The four V100s ran the 2026 test matrix in parallel round-robin queues; each card processed one pair at a time. The GTX 750 was not used.
