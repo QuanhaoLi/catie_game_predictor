@@ -1,6 +1,7 @@
 # H1 feature and lag ablation · seed 42
 
 Four Gall-sized causal Transformers were trained on the same pre-November 2025 pack and selected on the same October 2025 validation set. Each model has 102,443 parameters and receives current Diff/Mean. The only change is which single historical information is supplied. The 2026 set is the existing six-band casual Blitz sample, 150,000 views per band; no 2026 rows entered training or checkpoint selection.
+The 2026 buckets were previously used for temporary Gall1U–Gall4U training copies, which were deleted. These H1 runs use only the original pre-November training pack; the bucket sample is a previously inspected evaluation set.
 
 ## Inputs and checkpoints
 
