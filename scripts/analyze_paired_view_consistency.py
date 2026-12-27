@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BANDS = ["0-500", "500-1000", "1000-1500", "1500-2000", "2000-2500", "2500-3000"]
 MODELS = [
     "G0-500", "G500-1000", "G1000-1500", "G1500-2000", "G2000-2500", "G2500-3000",
-    "GallU", "Gall10U", "Gall5U", "Gall0U", "GallL", "GallE", "GallC",
+    "GallU", "Gall1U", "Gall2U", "Gall3U", "Gall4U", "Gall10U", "Gall5U", "Gall0U", "GallL", "GallE", "GallC",
 ]
 G_ROOT = ROOT / "runs/g_series_2026_test_seed42/results"
 GALL_ROOT = ROOT / "runs/gall_2026_test_seed42/results"

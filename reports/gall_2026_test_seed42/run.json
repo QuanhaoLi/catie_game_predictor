@@ -1,9 +1,25 @@
 {
-  "created_utc": "2026-12-27T17:29:30.358973+00:00",
+  "created_utc": "2026-12-27T20:23:47.497243+00:00",
   "models": {
     "GallU": {
       "checkpoint": "runs/gall_seed42/GallU/model.pt",
       "sha256": "97f3c807c74aee57ae3a650368a11e273a999421971b475992a3906c21724dce"
+    },
+    "Gall1U": {
+      "checkpoint": "runs/gall_history_seed42/Gall1U/model.pt",
+      "sha256": "4ddd7fa3bc3eba42d35b013041b5633877a92635b7a23f9bcea6fdd197b1a830"
+    },
+    "Gall2U": {
+      "checkpoint": "runs/gall_history_seed42/Gall2U/model.pt",
+      "sha256": "28ec6521982576cde8d7106e70708b4dc65c74007e6cec0ed2549bdaebc78dcc"
+    },
+    "Gall3U": {
+      "checkpoint": "runs/gall_history_seed42/Gall3U/model.pt",
+      "sha256": "d069c6b72e3edf1a7a9854e1daa68dedffe0aeaa6b8f0b25d56f4faa1eb3b0b9"
+    },
+    "Gall4U": {
+      "checkpoint": "runs/gall_history_seed42/Gall4U/model.pt",
+      "sha256": "f9cc5014ab5bf782b44de52636e8ca11c5f909efad65e1b9e7a81bb57f4c5c7a"
     },
     "Gall10U": {
       "checkpoint": "runs/gall_history_seed42/Gall10U/model.pt",
@@ -70,8 +86,8 @@
       "games": 148468
     }
   },
-  "expected_pairs": 42,
-  "completed_pairs": 42,
+  "expected_pairs": 66,
+  "completed_pairs": 66,
   "failed_pairs": [],
   "gpu_uuids": [
     "GPU-4b84b2a8-f7ca-a4ed-85a8-94eb2d198eb6",

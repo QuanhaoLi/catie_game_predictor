@@ -17,6 +17,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = {
     "GallU": "runs/gall_seed42/GallU/model.pt",
+    "Gall1U": "runs/gall_history_seed42/Gall1U/model.pt",
+    "Gall2U": "runs/gall_history_seed42/Gall2U/model.pt",
+    "Gall3U": "runs/gall_history_seed42/Gall3U/model.pt",
+    "Gall4U": "runs/gall_history_seed42/Gall4U/model.pt",
     "Gall10U": "runs/gall_history_seed42/Gall10U/model.pt",
     "Gall5U": "runs/gall_history_seed42/Gall5U/model.pt",
     "Gall0U": "runs/gall_history_seed42/Gall0U/model.pt",

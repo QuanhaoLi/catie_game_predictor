@@ -15,6 +15,6 @@ All models use uniform U weighting and the same all-rating train/October-validat
 
 The 47-position table is fixed; shorter sequences use its trailing `3H+2` positions. Thus every model has 102,443 parameters. Gall0U sees only current Diff/Mean and no historical result tokens.
 
-All runs use seed 42, batch 16,384, 20 epochs maximum, patience 4, AdamW (`lr=0.0003`, `weight_decay=0.01`), and the same 2025-10 validation split. No 2026 test data were used for these history-length checkpoints. Gall10U/5U/0U have 2026 cross-band results; Gall1U/2U/3U/4U remain October-validation-only.
+All runs use seed 42, batch 16,384, 20 epochs maximum, patience 4, AdamW (`lr=0.0003`, `weight_decay=0.01`), and the same 2025-10 validation split. No 2026 data were used for these original history-length checkpoints. Gall0U–Gall5U, Gall10U, and Gall1U–Gall4U have since been evaluated on all six 2026 rating-band buckets. The Gall1U–Gall4U scores use these original pre-November checkpoints.
 
 Checkpoints and October predictions are under `runs/gall_history_seed42/<MODEL_ID>/` for Gall0U–Gall10U and `runs/gall_seed42/GallU/` for the 15-game reference.

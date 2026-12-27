@@ -1,6 +1,6 @@
 # G-series — Rating-band models and 2026 cross-band evaluation
 
-**Seed 42 · 78 historical model × test-band evaluations (36 G + 42 Gall); four Gall variants later trained on the 2026 bucket sample**
+**Seed 42 · 102 historical model × test-band evaluations (36 G + 66 Gall)**
 
 The G series studies whether a 15-game history model trained for a focal-player rating band transfers to other rating bands. This page combines the training record, October validation results, and the complete 2026 casual Blitz test matrix.
 
@@ -51,7 +51,7 @@ All four Gall variants use the same 102,443-parameter model: width 52, three lay
 | GallE | `2^((R − 2000) / 500)` | 3,144,015 | 1,530,052 | 20 | 0.754565361 | 63.019146% | 16,384 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
 | GallC | `R >= 2300` | 845,848 | 845,848 | 20 | 0.816597543 | 59.151859% | 16,384 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
 
-The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. The GallU/L/E/C weight runs in this section were trained on the pre-November G source and did not use 2026 rows. Their cross-band results are below. The 78 G/Gall test results were produced before the later Gall1U–Gall4U runs repurposed the 2026 bucket files as training data.
+The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. The GallU/L/E/C weight runs in this section were trained on the pre-November G source and did not use 2026 rows. Their cross-band results are below. Four disposable Gall1U–Gall4U copies were briefly trained using the 2026 bucket data and then deleted. The results documented below use the original Gall1U–Gall4U checkpoints from the pre-November training pack.
 
 The per-run checkpoints, histories, and October predictions are under `runs/gall_seed42/<MODEL_ID>/`; logs are under `logs/gall_seed42/`. The copied full output archive is `runs/gall_seed42/gall_seed42_full_results.tar.gz` (SHA-256 `3da82e6f4c093cabd93967cc69d2eaac5b1eb6b28f637c7a1ca59c66f27335ef`). Machine-readable training metrics are in [the Gall summary CSV](reports/gall_seed42/summary.csv), with hashes and run details in [run.json](reports/gall_seed42/run.json). On host A, the first interrupted 4,096-batch preflight is isolated under `runs/gall_seed42/attempt_4096_preflight/` and was not used for these results.
 
@@ -72,7 +72,7 @@ GallU (15 games) is the reference. Gall10U, Gall5U, Gall4U, Gall3U, Gall2U, Gall
 
 Gall1U has the lowest October validation Log Loss in this single seed, 0.009053 below the 15-game reference. Gall5U is 0.001902 lower than GallU; Gall10U is 0.001385 higher. This is not enough to identify an optimal history length: the comparison uses one seed and one October holdout.
 
-Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall10U/Gall5U/Gall0U have been evaluated on the 2026 test buckets. Gall1U/Gall2U/Gall3U/Gall4U have October validation results only; their 2026 test inference remains pending.
+Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall0U–Gall5U, Gall10U, and Gall1U–Gall4U have all been evaluated on the six 2026 rating-band buckets. The Gall1U–Gall4U evaluation uses their original pre-November checkpoints, not the deleted 2026-trained copies.
 
 - [Gall history-length summary](reports/gall_history_seed42/summary.md)
 - [History ablation CSV](reports/gall_history_seed42/summary.csv)
@@ -81,24 +81,9 @@ Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall10U
 - [Gall1U–Gall4U output archive](runs/gall_short_history_seed42/gall_short_history_seed42_results.tar.gz)
 - [Gall10U/Gall5U/Gall0U runner](scripts/run_gall_history_ablation_seed42.py)
 
-## Gall1U–Gall4U training on the 2026 bucket sample
-
-The four short-history models were retrained on the six 2026 rating buckets, 150,000 views per bucket (900,000 views total; no 3000+ bucket exists). The source manifest originally calls these test buckets; for these runs they were explicitly reclassified as training data. No 2026 test score is reported for these four models.
-
-Each run uses uniform U weights, seed 42, the same 102,443-parameter AR3 architecture as Gall, batch 16,384, and the 2025 October validation pack. With 900,000 training views, this is 8.79 training views per parameter. The validation period predates the 2026 training targets, so these scores are retrospective validation readings. The H1–H4 table below is not a direct history-only comparison with the pre-November Gall history ablation above, because the training source changed.
-
-| Run | History games | Sequence length | Train views | Best epoch | October 2025 Log Loss | October Accuracy |
-|---|---:|---:|---:|---:|---:|---:|
-| Gall1U (2026-train) | 1 | 5 | 900,000 | 20 | 0.772643183 | 61.403187% |
-| Gall2U (2026-train) | 2 | 8 | 900,000 | 20 | 0.773018615 | 61.465314% |
-| Gall3U (2026-train) | 3 | 11 | 900,000 | 9 | 0.776751663 | 61.252869% |
-| Gall4U (2026-train) | 4 | 14 | 900,000 | 20 | 0.773404333 | 61.449413% |
-
-The run-specific checkpoint and validation outputs are under `runs/gall_2026_train_seed42/<MODEL_ID>/`; logs are under `logs/gall_2026_train_seed42/`. The six source bins and their original manifest hashes are recorded in [the 2026-train run summary](reports/gall_2026_train_seed42/summary.md) and `run.json`.
-
 ## 2026 test data
 
-The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by 13 checkpoints in the historical test matrices: six rating-specific G models and seven Gall models. Those scores precede the Gall1U–Gall4U training runs above; these files are training data for those four variants. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
+The dataset contains rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The bucket data were briefly used to train disposable Gall1U–Gall4U copies; those copies and their training artifacts were deleted. The results below use the original Gall1U–Gall4U checkpoints trained on pre-November data. Since the bucket data were used in those discarded runs, this is an exploratory evaluation on a previously inspected dataset, not an untouched blind test. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
 
 | Focal-player test band | Views | Distinct target games | Players |
 |---|---:|---:|---:|
@@ -169,13 +154,17 @@ Each cell is one checkpoint evaluated on one 2026 rating bucket. Log Loss and Br
 | G2500-3000 | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 4.008820% |
 ## Gall 2026 cross-band inference
 
-GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2026 test bucket: 42 pairs in total. Every pair used 150,000 views, passed checkpoint/data hash checks, and produced one prediction row per view. Metrics are game-equal. This is exploratory on the previously inspected 2026 snapshot; test scores were not used to choose checkpoints.
+GallU/L/E/C and the original pre-November Gall1U/Gall2U/Gall3U/Gall4U/Gall10U/Gall5U/Gall0U checkpoints were run on every 2026 bucket: 66 pairs. All pairs passed checkpoint/data hash checks and used 150,000 views. The four 2026-trained Gall1U–Gall4U copies were deleted; none of the results in this table comes from those copies.
 
 ### Log Loss
 
 | Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
 |---|---:|---:|---:|---:|---:|---:|
 | GallU | 0.639442 | 0.651553 | 0.689838 | 0.751018 | 0.811466 | 0.820694 |
+| Gall1U | 0.640362 | 0.651825 | 0.688908 | 0.748523 | 0.803847 | 0.796833 |
+| Gall2U | 0.641036 | 0.652579 | 0.689872 | 0.749944 | 0.806486 | 0.802339 |
+| Gall3U | 0.639360 | 0.651776 | 0.688423 | 0.749162 | 0.804747 | 0.803409 |
+| Gall4U | 0.640681 | 0.652177 | 0.689857 | 0.751259 | 0.809622 | 0.811829 |
 | Gall10U | 0.640003 | 0.652354 | 0.690254 | 0.753053 | 0.813827 | 0.820857 |
 | Gall5U | 0.639692 | 0.652114 | 0.689396 | 0.750618 | 0.809480 | 0.815020 |
 | Gall0U | 0.647585 | 0.660856 | 0.702218 | 0.763759 | 0.840952 | 0.886463 |
@@ -188,6 +177,10 @@ GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2
 | Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
 |---|---:|---:|---:|---:|---:|---:|
 | GallU | 0.391073 | 0.400476 | 0.424022 | 0.460413 | 0.491567 | 0.489066 |
+| Gall1U | 0.390567 | 0.399803 | 0.422057 | 0.457719 | 0.485497 | 0.474685 |
+| Gall2U | 0.391218 | 0.400252 | 0.422976 | 0.459058 | 0.487543 | 0.477805 |
+| Gall3U | 0.390025 | 0.400023 | 0.422200 | 0.458858 | 0.486716 | 0.478724 |
+| Gall4U | 0.391119 | 0.400223 | 0.423424 | 0.460108 | 0.490031 | 0.484378 |
 | Gall10U | 0.391424 | 0.401142 | 0.424584 | 0.461933 | 0.493005 | 0.489246 |
 | Gall5U | 0.390621 | 0.400647 | 0.423320 | 0.459807 | 0.489729 | 0.486402 |
 | Gall0U | 0.394410 | 0.404332 | 0.430410 | 0.468747 | 0.512249 | 0.535662 |
@@ -200,6 +193,10 @@ GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2
 | Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
 |---|---:|---:|---:|---:|---:|---:|
 | GallU | 67.184737% | 66.065320% | 64.228997% | 62.181005% | 61.160264% | 62.201619% |
+| Gall1U | 67.585135% | 66.161673% | 64.545679% | 62.532425% | 61.785736% | 63.187690% |
+| Gall2U | 67.339224% | 66.095326% | 64.355670% | 62.353047% | 61.621683% | 63.034795% |
+| Gall3U | 67.562445% | 66.025312% | 64.397005% | 62.340711% | 61.616671% | 62.896382% |
+| Gall4U | 67.352904% | 66.032647% | 64.344336% | 62.281696% | 61.403169% | 62.475079% |
 | Gall10U | 67.259144% | 65.805933% | 64.109325% | 62.217347% | 61.212052% | 62.209365% |
 | Gall5U | 67.381933% | 65.918290% | 64.353336% | 62.248021% | 61.359065% | 62.342390% |
 | Gall0U | 66.969523% | 65.932959% | 63.778976% | 61.319459% | 58.915314% | 57.447733% |
@@ -212,6 +209,10 @@ GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2
 | Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
 |---|---:|---:|---:|---:|---:|---:|
 | GallU | 45.596204% | 44.868576% | 43.667627% | 42.483129% | 43.032785% | 49.937183% |
+| Gall1U | 45.797058% | 44.929009% | 43.915731% | 42.748984% | 44.746955% | 52.216046% |
+| Gall2U | 45.682219% | 44.899691% | 43.785528% | 42.781275% | 44.452265% | 51.634748% |
+| Gall3U | 45.728173% | 44.788111% | 43.740397% | 42.589470% | 44.387343% | 51.596149% |
+| Gall4U | 45.684227% | 44.857304% | 43.760897% | 42.621679% | 44.003278% | 50.815652% |
 | Gall10U | 45.612358% | 44.696347% | 43.574907% | 42.490427% | 42.980933% | 50.061089% |
 | Gall5U | 45.633914% | 44.733343% | 43.701623% | 42.437830% | 43.385602% | 50.340958% |
 | Gall0U | 45.441945% | 44.729200% | 43.377508% | 41.852760% | 40.713185% | 40.122023% |
@@ -224,6 +225,10 @@ GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2
 | Model | 0-500 | 500-1000 | 1000-1500 | 1500-2000 | 2000-2500 | 2500-3000 |
 |---|---:|---:|---:|---:|---:|---:|
 | GallU | 0.000000% | 0.000000% | 0.000000% | 0.041649% | 1.215490% | 12.973540% |
+| Gall1U | 0.000000% | 0.000000% | 0.050548% | 0.069416% | 3.373222% | 16.924523% |
+| Gall2U | 0.000000% | 0.000000% | 0.050548% | 0.333195% | 3.043437% | 15.272556% |
+| Gall3U | 0.000000% | 0.000000% | 0.168492% | 0.291545% | 3.015170% | 15.572585% |
+| Gall4U | 0.000000% | 0.000000% | 0.000000% | 0.124948% | 2.534627% | 14.415847% |
 | Gall10U | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 1.125978% | 13.356709% |
 | Gall5U | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 1.630076% | 13.678427% |
 | Gall0U | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.000000% |
@@ -231,10 +236,10 @@ GallU, Gall10U, Gall5U, Gall0U, GallL, GallE, and GallC were each run on every 2
 | GallE | 0.000000% | 0.000000% | 0.000000% | 0.000000% | 0.273250% | 13.143436% |
 | GallC | 0.000000% | 0.000000% | 0.000000% | 0.166597% | 2.732498% | 17.745084% |
 
-Full precision metrics, per-pair hashes, game counts, and V100 UUIDs are in [the Gall 42-row summary CSV](reports/gall_2026_test_seed42/summary.csv) and [run manifest](reports/gall_2026_test_seed42/run.json). Predictions and metrics are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`.
+Full precision metrics, hashes, game counts, and GPU UUIDs are in [the Gall 66-row summary CSV](reports/gall_2026_test_seed42/summary.csv) and [run manifest](reports/gall_2026_test_seed42/run.json). Predictions are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`.
 ## Paired-view prediction consistency
 
-For games with both player views present, the black player's W/D/L probabilities were flipped into White's perspective and compared with the white player's probabilities. The two view labels agreed for every pair. The 13 models share the same **2,295 paired games**: 2,109 same-band pairs and 186 cross-band pairs, among 897,705 distinct sampled games (0.26%). This is a descriptive subset, not a replacement for per-view test metrics.
+For games with both player views present, black-player probabilities were flipped into White's perspective and compared with the white-player probabilities. Both labels agreed for every pair. All 17 G/Gall models share 2,295 paired games: 2,109 same-band and 186 cross-band pairs, among 897,705 distinct sampled games (0.26%). This is a descriptive subset, not a replacement for per-view test metrics.
 
 | Model | Paired games | Mean TV | Median TV | P90 TV | Mean |Δ pD| | Class agreement | Same-band mean TV | Cross-band mean TV |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -245,6 +250,10 @@ For games with both player views present, the black player's W/D/L probabilities
 | G2000-2500 | 2,295 | 0.259369 | 0.270238 | 0.523310 | 0.009670 | 31.24% | 0.264438 | 0.201896 |
 | G2500-3000 | 2,295 | 0.196768 | 0.117199 | 0.597075 | 0.031893 | 63.05% | 0.193431 | 0.234612 |
 | GallU | 2,295 | 0.102416 | 0.048876 | 0.279850 | 0.036620 | 81.83% | 0.105236 | 0.070444 |
+| Gall1U | 2,295 | 0.083323 | 0.029005 | 0.252397 | 0.032795 | 85.49% | 0.085018 | 0.064105 |
+| Gall2U | 2,295 | 0.098285 | 0.041459 | 0.286989 | 0.033429 | 81.00% | 0.100679 | 0.071140 |
+| Gall3U | 2,295 | 0.097529 | 0.043996 | 0.276722 | 0.033800 | 82.66% | 0.099306 | 0.077374 |
+| Gall4U | 2,295 | 0.099792 | 0.046315 | 0.284787 | 0.032785 | 81.48% | 0.102479 | 0.069327 |
 | Gall10U | 2,295 | 0.103615 | 0.048276 | 0.299886 | 0.036678 | 84.10% | 0.106372 | 0.072356 |
 | Gall5U | 2,295 | 0.095294 | 0.040268 | 0.277891 | 0.033853 | 84.49% | 0.097991 | 0.064707 |
 | Gall0U | 2,295 | 0.017578 | 0.014968 | 0.030698 | 0.004158 | 79.22% | 0.017462 | 0.018893 |
@@ -252,7 +261,7 @@ For games with both player views present, the black player's W/D/L probabilities
 | GallE | 2,295 | 0.100077 | 0.047569 | 0.274812 | 0.035048 | 82.35% | 0.101275 | 0.086501 |
 | GallC | 2,295 | 0.102687 | 0.053098 | 0.263405 | 0.033016 | 81.13% | 0.101754 | 0.113261 |
 
-TV is half the L1 distance between the two white-oriented probability vectors. Gall mean TV ranges from 0.0176 to 0.1059, with 79.22–84.49% top-class agreement. The rating-specific G models range from 0.1968 to 0.6826 mean TV. Gall0U has especially close probability vectors, although the two views' top class still differs on some near-boundary cases. This measures consistency, not accuracy. Gall scores remain descriptive on this previously inspected test snapshot.
+TV is half the L1 distance between the two white-oriented probability vectors. Gall mean TV ranges from 0.0176 to 0.1059; the rating-specific G models range from 0.1968 to 0.6826. Gall0U has close probability vectors, though its top class differs on some pairs. This describes consistency, not accuracy. The paired subset is small and exploratory.
 
 - [Per-model paired-view summary](reports/paired_view_consistency_2026_seed42/model_summary.csv)
 - [Rating-band pair breakdown](reports/paired_view_consistency_2026_seed42/rating_band_pairs.csv)
@@ -260,11 +269,11 @@ TV is half the L1 distance between the two white-oriented probability vectors. G
 - [Paired-view analysis script](scripts/analyze_paired_view_consistency.py)
 ## Full outputs and reproducibility
 
-Each model × bucket pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-equal metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. G-series outputs are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`; Gall outputs are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. Both result sets and their logs are available locally under `runs/` and `logs/`; generated run files are Git-ignored. The full G archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`). The full Gall archive is `runs/gall_2026_test_seed42/full_results.tar.gz` (SHA-256 `1ae6e33eb5ee06a853826674077bbb51c5c0cf86c6520d2eae6484ea0a304e98`).
+Each model × bucket pair has a `predictions.csv` with all 150,000 player-view probabilities and a `metrics.json` with game-equal metrics, checkpoint hash, test-data hash, device, and weighted confusion matrix. G-series outputs are under `runs/g_series_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`; Gall outputs are under `runs/gall_2026_test_seed42/results/<MODEL_ID>/<LOW_HIGH>/`. Both result sets and their logs are available locally under `runs/` and `logs/`; generated run files are Git-ignored. The full G archive is `runs/g_series_2026_test_seed42/full_results.tar.gz` (SHA-256 `3ffd3a0c879b605e2b90f381a037eda7146d0eb550c547a2f1f186031c2596f4`). The full Gall archive is `runs/gall_2026_test_seed42/full_results.tar.gz` (SHA-256 `c219801f1f481dbcd55279f8fbfbb3e4de5c7ec58e1706f0608825fc0b254807`).
 
 - [G-series 36-row metrics CSV](reports/g_series_2026_test_seed42/summary.csv)
 - [G-series run manifest and hashes](reports/g_series_2026_test_seed42/run.json)
-- [Gall 42-row metrics CSV](reports/gall_2026_test_seed42/summary.csv)
+- [Gall 66-row metrics CSV](reports/gall_2026_test_seed42/summary.csv)
 - [Gall run manifest and hashes](reports/gall_2026_test_seed42/run.json)
 - [G-series round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
 - [Gall round-robin evaluator](scripts/evaluate_gall_2026_round_robin.py)
@@ -292,7 +301,7 @@ Run the Gall cross-band matrix with:
 miniconda3/envs/predictor/bin/python -u scripts/evaluate_gall_2026_round_robin.py
 ```
 
-This schedules all 42 Gall × bucket pairs across the same four V100 UUIDs, reusing verified outputs on restart.
+This schedules all 66 Gall × bucket pairs across the same four V100 UUIDs, reusing verified outputs on restart.
 
 The history-length ablation runner is:
 
