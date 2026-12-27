@@ -1,0 +1,62 @@
+{
+  "experiment": "gall_2026_training_history_seed42",
+  "model_id": "Gall3U",
+  "series": "Gall",
+  "training_dataset_version": "casual_2026_all_rating_bands_seed42_v2_buckets_reclassified_as_training",
+  "weight_code": "U",
+  "weight_mode": "uniform",
+  "seed": 42,
+  "history_length": 3,
+  "rating_band": [
+    0,
+    1000000
+  ],
+  "architecture": {
+    "name": "Gall 3-history causal Transformer",
+    "history_length": 3,
+    "width": 52,
+    "layers": 3,
+    "heads": 4,
+    "ffn": 208,
+    "dropout": 0.1,
+    "parameters": 102443,
+    "tokens_per_history_game": [
+      "diff",
+      "mean",
+      "result"
+    ],
+    "target_tokens": [
+      "diff",
+      "mean"
+    ],
+    "sequence_length": 11,
+    "causal_mask": true,
+    "clock_features": false,
+    "position_table_length": 47,
+    "position_policy": "take final sequence_length positions"
+  },
+  "data": {
+    "source": "datasets/experiments/gall_2026_train_seed42_v1",
+    "train": "datasets/experiments/gall_2026_train_seed42_v1/train.bin",
+    "validation": "datasets/experiments/gall_seed42_v1/valid.bin",
+    "manifest": "datasets/experiments/gall_2026_train_seed42_v1/manifest.json",
+    "train_role": "the six 2026 150k rating buckets concatenated; reclassified from prior test role for this Gall training run",
+    "validation_role": "2025 October validation set; older historical validation for monitoring/checkpoint selection",
+    "target_scope": "rated, non-tournament Standard Blitz; start >= 2026-01-01 UTC, finish < 2026-12-26 UTC",
+    "original_bucket_role": "2026 test sample bins; explicitly reclassified as Gall training inputs for this run"
+  },
+  "training": {
+    "batch_size": 16384,
+    "auto_batch_probe": false,
+    "epochs": 20,
+    "early_stop_patience_epochs": 4,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "selection_metric": "game_equal_validation_log_loss",
+    "note": "same Gall parameterization and 16,384 batch across H=1..4; training pool contains 900,000 views"
+  },
+  "output_dir": "runs/gall_2026_train_seed42/Gall3U",
+  "train_target_start_inclusive": "2026-01-01T00:00:00Z",
+  "train_target_finish_exclusive": "2026-12-26T00:00:00Z"
+}

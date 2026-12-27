@@ -1,6 +1,6 @@
 # G-series — Rating-band models and 2026 cross-band evaluation
 
-**Seed 42 · six rating bands · 78 model × test-band evaluations (36 G + 42 Gall)**
+**Seed 42 · 78 historical model × test-band evaluations (36 G + 42 Gall); four Gall variants later trained on the 2026 bucket sample**
 
 The G series studies whether a 15-game history model trained for a focal-player rating band transfers to other rating bands. This page combines the training record, October validation results, and the complete 2026 casual Blitz test matrix.
 
@@ -51,7 +51,7 @@ All four Gall variants use the same 102,443-parameter model: width 52, three lay
 | GallE | `2^((R − 2000) / 500)` | 3,144,015 | 1,530,052 | 20 | 0.754565361 | 63.019146% | 16,384 | `GPU-57b7239d-a933-1516-848e-7026465e3c47` |
 | GallC | `R >= 2300` | 845,848 | 845,848 | 20 | 0.816597543 | 59.151859% | 16,384 | `GPU-f149884f-4989-3f56-23e2-8932c7d466a8` |
 
-The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. No 2026 test data were used to choose Gall checkpoints. All seven Gall variants were evaluated after training on all six 2026 test buckets; their cross-band results are listed below. The 2026 snapshot had already been used for the earlier G-series matrix, so Gall scores are exploratory.
+The batch probe tried 32,768 first and hit OOM on all four V100s. Batch 16,384 passed on all cards; the four runs used 192 steps per epoch. All four completed 20 epochs. The GallU/L/E/C weight runs in this section were trained on the pre-November G source and did not use 2026 rows. Their cross-band results are below. The 78 G/Gall test results were produced before the later Gall1U–Gall4U runs repurposed the 2026 bucket files as training data.
 
 The per-run checkpoints, histories, and October predictions are under `runs/gall_seed42/<MODEL_ID>/`; logs are under `logs/gall_seed42/`. The copied full output archive is `runs/gall_seed42/gall_seed42_full_results.tar.gz` (SHA-256 `3da82e6f4c093cabd93967cc69d2eaac5b1eb6b28f637c7a1ca59c66f27335ef`). Machine-readable training metrics are in [the Gall summary CSV](reports/gall_seed42/summary.csv), with hashes and run details in [run.json](reports/gall_seed42/run.json). On host A, the first interrupted 4,096-batch preflight is isolated under `runs/gall_seed42/attempt_4096_preflight/` and was not used for these results.
 
@@ -81,9 +81,24 @@ Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall10U
 - [Gall1U–Gall4U output archive](runs/gall_short_history_seed42/gall_short_history_seed42_results.tar.gz)
 - [Gall10U/Gall5U/Gall0U runner](scripts/run_gall_history_ablation_seed42.py)
 
+## Gall1U–Gall4U training on the 2026 bucket sample
+
+The four short-history models were retrained on the six 2026 rating buckets, 150,000 views per bucket (900,000 views total; no 3000+ bucket exists). The source manifest originally calls these test buckets; for these runs they were explicitly reclassified as training data. No 2026 test score is reported for these four models.
+
+Each run uses uniform U weights, seed 42, the same 102,443-parameter AR3 architecture as Gall, batch 16,384, and the 2025 October validation pack. With 900,000 training views, this is 8.79 training views per parameter. The validation period predates the 2026 training targets, so these scores are retrospective validation readings. The H1–H4 table below is not a direct history-only comparison with the pre-November Gall history ablation above, because the training source changed.
+
+| Run | History games | Sequence length | Train views | Best epoch | October 2025 Log Loss | October Accuracy |
+|---|---:|---:|---:|---:|---:|---:|
+| Gall1U (2026-train) | 1 | 5 | 900,000 | 20 | 0.772643183 | 61.403187% |
+| Gall2U (2026-train) | 2 | 8 | 900,000 | 20 | 0.773018615 | 61.465314% |
+| Gall3U (2026-train) | 3 | 11 | 900,000 | 9 | 0.776751663 | 61.252869% |
+| Gall4U (2026-train) | 4 | 14 | 900,000 | 20 | 0.773404333 | 61.449413% |
+
+The run-specific checkpoint and validation outputs are under `runs/gall_2026_train_seed42/<MODEL_ID>/`; logs are under `logs/gall_2026_train_seed42/`. The six source bins and their original manifest hashes are recorded in [the 2026-train run summary](reports/gall_2026_train_seed42/summary.md) and `run.json`.
+
 ## 2026 test data
 
-The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by 13 checkpoints in the test matrices: six rating-specific G models and seven Gall models. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
+The test set is rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The same six bucket files were evaluated by 13 checkpoints in the historical test matrices: six rating-specific G models and seven Gall models. Those scores precede the Gall1U–Gall4U training runs above; these files are training data for those four variants. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
 
 | Focal-player test band | Views | Distinct target games | Players |
 |---|---:|---:|---:|
