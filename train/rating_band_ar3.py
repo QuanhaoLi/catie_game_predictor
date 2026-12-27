@@ -127,6 +127,64 @@ def _metrics(data, probabilities):
             "log_loss": game_equal_ll, "accuracy": accuracy}
 
 
+WEIGHT_CODES = {"uniform": "U", "linear": "L", "exp": "E", "cut2300": "C"}
+
+
+def _sample_weights(ratings, mode):
+    ratings = np.asarray(ratings, dtype=np.float64)
+    if mode == "uniform":
+        weights = np.ones_like(ratings)
+    elif mode == "linear":
+        weights = ratings / 2000.0
+    elif mode == "exp":
+        weights = np.exp2((ratings - 2000.0) / 500.0)
+    elif mode == "cut2300":
+        weights = (ratings >= 2300.0).astype(np.float64)
+    else:
+        raise ValueError(f"unknown rating weight mode: {mode}")
+    if not np.isfinite(weights).all() or (weights < 0).any():
+        raise ValueError(f"non-finite or negative weights for mode {mode}")
+    active = np.flatnonzero(weights > 0)
+    if not len(active):
+        raise ValueError(f"weight mode {mode} leaves no active training rows")
+    ess = float(weights.sum() ** 2 / np.square(weights).sum())
+    weights = (weights / weights[active].mean()).astype(np.float32)
+    return weights, active, ess
+
+
+def _probe_one_batch(model, train, active, weights, mu, sd, device, size):
+    indices = active[:min(int(size), len(active))]
+    rows = train[indices]
+    diff, mean, result = _normalize(rows, mu, sd)
+    d = torch.from_numpy(diff).to(device)
+    m = torch.from_numpy(mean).to(device)
+    r = torch.from_numpy(result).to(device)
+    target = torch.as_tensor(rows["y"].astype(np.int64), device=device)
+    sample_weight = torch.as_tensor(weights[indices], device=device)
+    model.zero_grad(set_to_none=True)
+    logits = model(d, m, r)
+    losses = F.cross_entropy(logits, target, reduction="none")
+    (losses * sample_weight).mean().backward()
+    torch.cuda.synchronize(device)
+    model.zero_grad(set_to_none=True)
+
+
+def _probe_batch_size(model, train, active, weights, mu, sd, device, candidates):
+    for candidate in candidates:
+        try:
+            _probe_one_batch(model, train, active, weights, mu, sd, device, candidate)
+            torch.cuda.empty_cache()
+            print("BATCH_PROBE_PASS", candidate, flush=True)
+            return min(int(candidate), len(active))
+        except RuntimeError as exc:
+            if "out of memory" not in str(exc).lower():
+                raise
+            model.zero_grad(set_to_none=True)
+            torch.cuda.empty_cache()
+            print("BATCH_PROBE_OOM", candidate, flush=True)
+    raise RuntimeError(f"no batch size fit the GPU; tried {candidates}")
+
+
 def _write_predictions(path, data, probabilities):
     with Path(path).open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -162,6 +220,12 @@ def fit(config_path, device_name="cpu"):
     if np.intersect1d(np.unique(train["g"]), np.unique(valid["g"])).size:
         raise ValueError("training and validation target game IDs overlap")
 
+    weight_mode = config.get("weight_mode", "uniform")
+    weight_code = config.get("weight_code", WEIGHT_CODES.get(weight_mode))
+    if weight_mode not in WEIGHT_CODES or weight_code != WEIGHT_CODES[weight_mode]:
+        raise ValueError(f"weight code/mode mismatch: {weight_code} / {weight_mode}")
+    sample_weights, active, weight_ess = _sample_weights(train["r"], weight_mode)
+
     out = ROOT / config["output_dir"]
     if out.exists():
         raise FileExistsError("run output already exists; choose a fresh output directory")
@@ -181,7 +245,14 @@ def fit(config_path, device_name="cpu"):
     optimizer = torch.optim.AdamW(model.parameters(),
         lr=float(config["training"]["learning_rate"]),
         weight_decay=float(config["training"]["weight_decay"]), foreach=False)
-    batch_size = int(config["training"]["batch_size"])
+    if config["training"].get("auto_batch_probe", False) and device.type == "cuda":
+        candidates = config["training"].get("batch_probe_candidates", [4096, 2048, 1024, 512])
+        batch_size = _probe_batch_size(model, train, active, sample_weights, mu, sd, device, candidates)
+        torch.manual_seed(SEED)
+        np.random.seed(SEED)
+        torch.cuda.manual_seed_all(SEED)
+    else:
+        batch_size = int(config["training"]["batch_size"])
     epochs = int(config["training"]["epochs"])
     patience = int(config["training"]["early_stop_patience_epochs"])
     rng = np.random.default_rng(SEED)
@@ -192,21 +263,39 @@ def fit(config_path, device_name="cpu"):
     with history_path.open("w", newline="", encoding="utf-8") as handle:
         logger = csv.writer(handle)
         logger.writerow(("epoch", "train_loss", "validation_log_loss", "validation_accuracy"))
+        steps_per_epoch = math.ceil(len(train) / batch_size)
+        print("TRAIN_WEIGHT", weight_code, weight_mode, "active_views", len(active),
+              "effective_sample_size", round(weight_ess, 2), "batch_size", batch_size,
+              "steps_per_epoch", steps_per_epoch, flush=True)
         for epoch in range(1, epochs + 1):
             model.train()
-            permutation = rng.permutation(len(train))
+            permutation = rng.permutation(active)
+            cursor = 0
             loss_total = 0.0
             seen = 0
-            for start in range(0, len(permutation), batch_size):
-                rows = train[permutation[start:start + batch_size]]
+            for step in range(steps_per_epoch):
+                batch_count = min(batch_size, len(train) - step * batch_size)
+                chunks = []
+                remaining = batch_count
+                while remaining:
+                    if cursor == len(permutation):
+                        permutation = rng.permutation(active)
+                        cursor = 0
+                    take = min(remaining, len(permutation) - cursor)
+                    chunks.append(permutation[cursor:cursor + take])
+                    cursor += take
+                    remaining -= take
+                indices = chunks[0] if len(chunks) == 1 else np.concatenate(chunks)
+                rows = train[indices]
                 diff, mean, result = _normalize(rows, mu, sd)
                 target = torch.as_tensor(rows["y"].astype(np.int64), device=device)
                 d = torch.from_numpy(diff).to(device)
                 m = torch.from_numpy(mean).to(device)
                 r = torch.from_numpy(result).to(device)
+                row_weights = torch.as_tensor(sample_weights[indices], device=device)
                 optimizer.zero_grad(set_to_none=True)
                 logits = model(d, m, r)
-                loss = F.cross_entropy(logits, target)
+                loss = (F.cross_entropy(logits, target, reduction="none") * row_weights).mean()
                 loss.backward()
                 nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
                 optimizer.step()
@@ -238,6 +327,8 @@ def fit(config_path, device_name="cpu"):
         "architecture": config["architecture"]["name"],
         "parameters": parameters, "seed": SEED, "rating_band": config["rating_band"],
         "history_length": HISTORY, "train_views": len(train), "validation_views": len(valid),
+        "active_train_views": int(len(active)), "train_weight_effective_sample_size": weight_ess,
+        "weight_mode": weight_mode, "weight_code": weight_code, "batch_size": batch_size,
         "train_games": int(np.unique(train["g"]).size),
         "validation_games": int(np.unique(valid["g"]).size),
         "train_players": int(np.unique(train["pid"]).size),
@@ -264,7 +355,21 @@ def self_test():
     if tuple(logits.shape) != (2, 3):
         raise AssertionError("N15 output shape mismatch")
     F.cross_entropy(logits, torch.tensor([0, 2])).backward()
-    print("PASS: N15U has 40,003 parameters and supports forward/backward", flush=True)
+    gall = N15WDL(width=52, layers=3, heads=4, ffn=208, dropout=0.1)
+    if sum(parameter.numel() for parameter in gall.parameters()) != 102443:
+        raise AssertionError("Gall parameter count mismatch")
+    ratings = np.asarray([500.0, 2000.0, 2300.0, 3000.0])
+    uniform, uniform_active, _ = _sample_weights(ratings, "uniform")
+    linear, linear_active, _ = _sample_weights(ratings, "linear")
+    exp, exp_active, _ = _sample_weights(ratings, "exp")
+    cut, cut_active, _ = _sample_weights(ratings, "cut2300")
+    if not (len(uniform_active) == len(linear_active) == len(exp_active) == 4):
+        raise AssertionError("U/L/E should retain all samples")
+    if cut_active.tolist() != [2, 3] or not np.all(cut[cut_active] == 1):
+        raise AssertionError("C must retain only target ratings >= 2300")
+    if not (linear[0] < linear[-1] and exp[0] < exp[-1] and np.all(uniform == 1)):
+        raise AssertionError("rating weight formulas are not monotone/normalized")
+    print("PASS: N15, Gall parameters, and U/L/E/C rating weights", flush=True)
 
 
 def main():
