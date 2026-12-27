@@ -1,6 +1,6 @@
 # G-series — Rating-band models and 2026 cross-band evaluation
 
-**Seed 42 · six rating bands · 36 model × test-band evaluations**
+**Seed 42 · six rating bands · 60 model × test-band evaluations (36 G + 24 Gall)**
 
 The G series studies whether a 15-game history model trained for a focal-player rating band transfers to other rating bands. This page combines the training record, October validation results, and the complete 2026 casual Blitz test matrix.
 
@@ -187,7 +187,6 @@ Each model × bucket pair has a `predictions.csv` with all 150,000 player-view p
 - [Gall run manifest and hashes](reports/gall_2026_test_seed42/run.json)
 - [G-series round-robin evaluator](scripts/evaluate_g_series_2026_round_robin.py)
 - [Gall round-robin evaluator](scripts/evaluate_gall_2026_round_robin.py)
-- [Gall 2026 full metrics](reports/gall_2026_test_seed42/summary.csv)
 - [Training summary](reports/g_series_seed42/summary.md)
 
 Run the complete matrix from `~/game_predictor` with all six checkpoints and all six test bins present:
