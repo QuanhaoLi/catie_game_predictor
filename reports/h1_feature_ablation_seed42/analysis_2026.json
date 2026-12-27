@@ -1,0 +1,15 @@
+{
+  "requested": false,
+  "db": null,
+  "available": false,
+  "all_view_rows": 900000,
+  "models": [
+    "Gall1U",
+    "H1-ResultOnly",
+    "H1-RatingOnly",
+    "H1-Lag2",
+    "H1-Lag5",
+    "H1-LogisticRegression",
+    "H1-CatBoost"
+  ]
+}

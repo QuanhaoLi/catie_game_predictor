@@ -1,0 +1,32 @@
+{
+  "experiment": "gall_h1_feature_ablation_seed42",
+  "model_id": "H1-Lag5",
+  "seed": 42,
+  "architecture": {
+    "name": "Gall-sized causal AR3 Transformer",
+    "width": 52,
+    "layers": 3,
+    "heads": 4,
+    "ffn": 208,
+    "dropout": 0.1,
+    "parameters": 102443,
+    "input": "fifth-most-recent prior game diff, mean, result; current diff and mean",
+    "absolute_positions": [30, 31, 32, 45, 46]
+  },
+  "data": {
+    "train": "datasets/experiments/gall_seed42_v1/train.bin",
+    "validation": "datasets/experiments/gall_seed42_v1/valid.bin",
+    "validation_role": "October 2025 temporal holdout"
+  },
+  "training": {
+    "weight_mode": "uniform",
+    "batch_size": 16384,
+    "epochs": 20,
+    "patience": 4,
+    "learning_rate": 0.0003,
+    "weight_decay": 0.01,
+    "gradient_clip_norm": 1.0,
+    "selection_metric": "game_equal_validation_log_loss"
+  },
+  "output_dir": "runs/h1_feature_ablation_seed42/H1-Lag5"
+}

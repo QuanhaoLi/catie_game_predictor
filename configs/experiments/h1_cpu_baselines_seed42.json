@@ -1,0 +1,26 @@
+{
+  "experiment": "gall_h1_cpu_baselines_seed42",
+  "features": [
+    "current_diff", "current_mean", "previous_diff", "previous_mean",
+    "previous_win", "previous_draw", "previous_loss"
+  ],
+  "train": "datasets/experiments/gall_seed42_v1/train.bin",
+  "validation": "datasets/experiments/gall_seed42_v1/valid.bin",
+  "test_root": "datasets/experiments/casual_2026_all_rating_bands_seed42_v2",
+  "output_dir": "runs/h1_feature_ablation_seed42/baselines",
+  "seed": 42,
+  "logistic_regression": {
+    "solver": "lbfgs",
+    "C": 1.0,
+    "max_iter": 200
+  },
+  "catboost": {
+    "loss_function": "MultiClass",
+    "iterations": 1000,
+    "depth": 6,
+    "learning_rate": 0.05,
+    "l2_leaf_reg": 5,
+    "early_stopping_rounds": 50,
+    "thread_count": 16
+  }
+}

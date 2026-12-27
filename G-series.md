@@ -81,6 +81,19 @@ Gall0U receives only current Diff/Mean and no historical outcome tokens. Gall0U�
 - [Gall1U–Gall4U output archive](runs/gall_short_history_seed42/gall_short_history_seed42_results.tar.gz)
 - [Gall10U/Gall5U/Gall0U runner](scripts/run_gall_history_ablation_seed42.py)
 
+## H1 feature and lag ablation
+
+Four Gall-sized Transformers isolate which single recent-history signal helps: the previous result, the previous game's ratings, or a full game from the second or fifth lag. Every model also receives the current Diff/Mean. The four 2025 October checkpoints and all six 2026 bucket evaluations are documented in the [H1 report](reports/h1_feature_ablation_seed42/summary.md).
+
+| Model | Previous-game input | October Log Loss | 2026 bucket evaluations |
+|---|---|---:|---:|
+| H1-ResultOnly | Result | 0.773276588 | 6/6 |
+| H1-RatingOnly | Diff/Mean | 0.730879940 | 6/6 |
+| H1-Lag2 | Diff/Mean/Result, second-most-recent game | 0.772578270 | 6/6 |
+| H1-Lag5 | Diff/Mean/Result, fifth-most-recent game | 0.772627674 | 6/6 |
+
+All four use 102,443 parameters, the same 3,144,015-view pre-November training pack, October validation, and seed 42. The CPU Logistic Regression and CatBoost controls use the full H1 feature set. Same-opponent and time-gap subgroup results await the original 2026 source SQLite, which is not present beside the six bucket bins.
+
 ## 2026 test data
 
 The dataset contains rated, non-tournament Standard Blitz, not Titled Tuesday. The manifest scope is games starting on or after `2026-01-01 UTC` and finishing before `2026-12-26 UTC`. Titled Tuesday game IDs were excluded. Each bucket contains exactly 150,000 selected player views, sampled with seed 42; each view has 15 continuous history games. The bucket data were briefly used to train disposable Gall1U–Gall4U copies; those copies and their training artifacts were deleted. The results below use the original Gall1U–Gall4U checkpoints trained on pre-November data. Since the bucket data were used in those discarded runs, this is an exploratory evaluation on a previously inspected dataset, not an untouched blind test. Manifest SHA-256: `5b8887851e851522d3e07edc6960e91027b9cfcaf7245f264b221b68f061de03`.
